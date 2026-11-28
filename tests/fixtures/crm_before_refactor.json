@@ -1,0 +1,357 @@
+{
+  "origin": "Ejecutado desde copia de twenty.py anterior a la reorganizacion; sin HTTP real.",
+  "cases": [
+    {
+      "method": "search_companies",
+      "arguments": {
+        "name": "Finca_% \"La Esperanza\""
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "path": "companies",
+          "params": {
+            "filter": "name[ilike]:\"%Finca\\\\_\\\\% \\\"La Esperanza\\\"%\"",
+            "limit": 10,
+            "depth": 0
+          }
+        }
+      ],
+      "result": {
+        "coincidencias": [],
+        "limite": 10
+      }
+    },
+    {
+      "method": "search_people",
+      "arguments": {
+        "email": "ana_prueba@example.com"
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "path": "people",
+          "params": {
+            "filter": "emails.primaryEmail[ilike]:\"ana\\\\_prueba@example.com\"",
+            "limit": 10,
+            "depth": 0
+          }
+        }
+      ],
+      "result": {
+        "coincidencias": [],
+        "limite": 10
+      }
+    },
+    {
+      "method": "create_company",
+      "arguments": {
+        "name": "Finca Minima"
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "path": "companies",
+          "params": {
+            "filter": "name[ilike]:\"Finca Minima\"",
+            "limit": 10,
+            "depth": 0
+          }
+        },
+        {
+          "method": "POST",
+          "path": "companies",
+          "json": {
+            "name": "Finca Minima"
+          }
+        }
+      ],
+      "result": {
+        "estado": "creado",
+        "tipo": "company",
+        "registro": {
+          "id": "11111111-1111-4111-8111-111111111111",
+          "nombre": "Finca Minima"
+        },
+        "detalle": "Registro creado."
+      }
+    },
+    {
+      "method": "create_company",
+      "arguments": {
+        "name": "Finca Web",
+        "website": "finca.example.com/"
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "path": "companies",
+          "params": {
+            "filter": "name[ilike]:\"Finca Web\"",
+            "limit": 10,
+            "depth": 0
+          }
+        },
+        {
+          "method": "GET",
+          "path": "companies",
+          "params": {
+            "filter": "domainName.primaryLinkUrl[ilike]:\"https://finca.example.com\"",
+            "limit": 10,
+            "depth": 0
+          }
+        },
+        {
+          "method": "POST",
+          "path": "companies",
+          "json": {
+            "name": "Finca Web",
+            "domainName": {
+              "primaryLinkUrl": "https://finca.example.com"
+            }
+          }
+        }
+      ],
+      "result": {
+        "estado": "creado",
+        "tipo": "company",
+        "registro": {
+          "id": "11111111-1111-4111-8111-111111111111",
+          "nombre": "Finca Web"
+        },
+        "detalle": "Registro creado."
+      }
+    },
+    {
+      "method": "create_person",
+      "arguments": {
+        "first_name": "Ana",
+        "last_name": "Prueba",
+        "company_id": "11111111-1111-4111-8111-111111111111",
+        "email": "ana_prueba@example.com",
+        "phone": "+573005550100"
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "path": "companies/11111111-1111-4111-8111-111111111111",
+          "params": {
+            "depth": 0
+          }
+        },
+        {
+          "method": "GET",
+          "path": "people",
+          "params": {
+            "filter": "emails.primaryEmail[ilike]:\"ana\\\\_prueba@example.com\"",
+            "limit": 10,
+            "depth": 0
+          }
+        },
+        {
+          "method": "GET",
+          "path": "people",
+          "params": {
+            "filter": "and(phones.primaryPhoneNumber[ilike]:\"3005550100\",phones.primaryPhoneCallingCode[ilike]:\"+57\")",
+            "limit": 10,
+            "depth": 0
+          }
+        },
+        {
+          "method": "POST",
+          "path": "people",
+          "json": {
+            "name": {
+              "firstName": "Ana",
+              "lastName": "Prueba"
+            },
+            "companyId": "11111111-1111-4111-8111-111111111111",
+            "emails": {
+              "primaryEmail": "ana_prueba@example.com"
+            },
+            "phones": {
+              "primaryPhoneNumber": "3005550100",
+              "primaryPhoneCallingCode": "+57",
+              "primaryPhoneCountryCode": "CO"
+            }
+          }
+        }
+      ],
+      "result": {
+        "estado": "creado",
+        "tipo": "person",
+        "registro": {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "nombre": "Ana Prueba",
+          "correo": "ana_prueba@example.com",
+          "empresa_id": "11111111-1111-4111-8111-111111111111"
+        },
+        "detalle": "Registro creado."
+      }
+    },
+    {
+      "method": "create_person",
+      "arguments": {
+        "first_name": "Ana",
+        "last_name": "Prueba",
+        "company_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "path": "companies/11111111-1111-4111-8111-111111111111",
+          "params": {
+            "depth": 0
+          }
+        },
+        {
+          "method": "GET",
+          "path": "people",
+          "params": {
+            "filter": "and(name.firstName[ilike]:\"Ana\",name.lastName[ilike]:\"Prueba\",companyId[eq]:\"11111111-1111-4111-8111-111111111111\")",
+            "limit": 10,
+            "depth": 0
+          }
+        },
+        {
+          "method": "POST",
+          "path": "people",
+          "json": {
+            "name": {
+              "firstName": "Ana",
+              "lastName": "Prueba"
+            },
+            "companyId": "11111111-1111-4111-8111-111111111111"
+          }
+        }
+      ],
+      "result": {
+        "estado": "creado",
+        "tipo": "person",
+        "registro": {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "nombre": "Ana Prueba",
+          "correo": null,
+          "empresa_id": "11111111-1111-4111-8111-111111111111"
+        },
+        "detalle": "Registro creado."
+      }
+    },
+    {
+      "method": "create_opportunity",
+      "arguments": {
+        "name": "Consulta Minima",
+        "company_id": "11111111-1111-4111-8111-111111111111"
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "path": "companies/11111111-1111-4111-8111-111111111111",
+          "params": {
+            "depth": 0
+          }
+        },
+        {
+          "method": "GET",
+          "path": "opportunities",
+          "params": {
+            "filter": "and(name[ilike]:\"Consulta Minima\",companyId[eq]:\"11111111-1111-4111-8111-111111111111\")",
+            "limit": 10,
+            "depth": 0
+          }
+        },
+        {
+          "method": "POST",
+          "path": "opportunities",
+          "json": {
+            "name": "Consulta Minima",
+            "companyId": "11111111-1111-4111-8111-111111111111",
+            "stage": "NEW",
+            "source": "AI_AGENT"
+          }
+        }
+      ],
+      "result": {
+        "estado": "creado",
+        "tipo": "opportunity",
+        "registro": {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "nombre": "Consulta Minima",
+          "empresa_id": "11111111-1111-4111-8111-111111111111",
+          "persona_id": null,
+          "etapa": "NEW",
+          "monto": null
+        },
+        "detalle": "Registro creado."
+      }
+    },
+    {
+      "method": "create_opportunity",
+      "arguments": {
+        "name": "Cotizacion Cero",
+        "company_id": "11111111-1111-4111-8111-111111111111",
+        "person_id": "22222222-2222-4222-8222-222222222222",
+        "requirement": "500 gallinas de postura",
+        "amount": "0.00",
+        "currency": "COP"
+      },
+      "requests": [
+        {
+          "method": "GET",
+          "path": "companies/11111111-1111-4111-8111-111111111111",
+          "params": {
+            "depth": 0
+          }
+        },
+        {
+          "method": "GET",
+          "path": "people/22222222-2222-4222-8222-222222222222",
+          "params": {
+            "depth": 0
+          }
+        },
+        {
+          "method": "GET",
+          "path": "opportunities",
+          "params": {
+            "filter": "and(name[ilike]:\"Cotizacion Cero\",companyId[eq]:\"11111111-1111-4111-8111-111111111111\")",
+            "limit": 10,
+            "depth": 0
+          }
+        },
+        {
+          "method": "POST",
+          "path": "opportunities",
+          "json": {
+            "name": "Cotizacion Cero",
+            "companyId": "11111111-1111-4111-8111-111111111111",
+            "stage": "NEW",
+            "source": "AI_AGENT",
+            "pointOfContactId": "22222222-2222-4222-8222-222222222222",
+            "requirement": "500 gallinas de postura",
+            "amount": {
+              "amountMicros": 0,
+              "currencyCode": "COP"
+            }
+          }
+        }
+      ],
+      "result": {
+        "estado": "creado",
+        "tipo": "opportunity",
+        "registro": {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "nombre": "Cotizacion Cero",
+          "empresa_id": "11111111-1111-4111-8111-111111111111",
+          "persona_id": "22222222-2222-4222-8222-222222222222",
+          "etapa": "NEW",
+          "monto": {
+            "amountMicros": 0,
+            "currencyCode": "COP"
+          }
+        },
+        "detalle": "Registro creado."
+      }
+    }
+  ]
+}

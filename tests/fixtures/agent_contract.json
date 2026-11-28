@@ -1,0 +1,169 @@
+{
+  "prompt_sha256": "94fda5098e0216fbea6351972bc7428a51a359a4e7418edf864ec6d5f3a431e1",
+  "greeting_sha256": "fab024725b4bfa5cae3c29592e9a5d6bdf8410e14d848b3ac3c2b09af619209a",
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "buscar_empresa",
+        "description": "Buscar empresas por nombre antes de relacionar registros. Devuelve hasta 10 IDs y nombres; ante varias coincidencias, aclarar con el usuario.",
+        "parameters": {
+          "properties": {
+            "nombre": {
+              "title": "Nombre",
+              "type": "string"
+            }
+          },
+          "required": [
+            "nombre"
+          ],
+          "title": "BuscarEmpresaArgs",
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "buscar_persona",
+        "description": "Buscar una persona por su correo exacto. Devuelve ID y empresa asociada; no permite listar todos los contactos.",
+        "parameters": {
+          "properties": {
+            "correo": {
+              "title": "Correo",
+              "type": "string"
+            }
+          },
+          "required": [
+            "correo"
+          ],
+          "title": "BuscarPersonaArgs",
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "crear_empresa",
+        "description": "Crear o resolver la empresa/finca real al registrar una necesidad detectada en conversación, sin exigir que pidan usar CRM. Conservar el nombre completo dado, sin quitar palabras ni prefijos. Web opcional declarada. Si existe, no se modifica.",
+        "parameters": {
+          "properties": {
+            "nombre": {
+              "title": "Nombre",
+              "type": "string"
+            },
+            "sitio_web": {
+              "default": "",
+              "title": "Sitio Web",
+              "type": "string"
+            }
+          },
+          "required": [
+            "nombre"
+          ],
+          "title": "CrearEmpresaArgs",
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "crear_oportunidad",
+        "description": "Registrar proactivamente una necesidad concreta, con empresa y contacto real asociados. Redactar nombre/título y necesidad fielmente desde la conversación, sin pedir al productor esos campos internos. NEW por defecto. Omitir monto/moneda no declarados; si los dieron, monto decimal sin miles y moneda ISO.",
+        "parameters": {
+          "properties": {
+            "nombre": {
+              "title": "Nombre",
+              "type": "string"
+            },
+            "empresa_id": {
+              "title": "Empresa Id",
+              "type": "string"
+            },
+            "persona_id": {
+              "default": "",
+              "title": "Persona Id",
+              "type": "string"
+            },
+            "necesidad": {
+              "default": "",
+              "title": "Necesidad",
+              "type": "string"
+            },
+            "monto": {
+              "default": "",
+              "title": "Monto",
+              "type": "string"
+            },
+            "moneda": {
+              "default": "",
+              "title": "Moneda",
+              "type": "string"
+            },
+            "etapa": {
+              "default": "NEW",
+              "enum": [
+                "NEW",
+                "CONTACTED",
+                "PROPOSAL_SENT",
+                "NEGOTIATION",
+                "WON",
+                "LOST"
+              ],
+              "title": "Etapa",
+              "type": "string"
+            }
+          },
+          "required": [
+            "nombre",
+            "empresa_id"
+          ],
+          "title": "CrearOportunidadArgs",
+          "type": "object"
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "crear_persona",
+        "description": "Crear una persona asociada a una empresa real cuyo ID devolvió el CRM. Correo y teléfono internacional opcionales. Reutiliza identidad existente sin editarla; rechaza conflictos de empresa.",
+        "parameters": {
+          "properties": {
+            "nombres": {
+              "title": "Nombres",
+              "type": "string"
+            },
+            "empresa_id": {
+              "title": "Empresa Id",
+              "type": "string"
+            },
+            "apellidos": {
+              "default": "",
+              "title": "Apellidos",
+              "type": "string"
+            },
+            "correo": {
+              "default": "",
+              "title": "Correo",
+              "type": "string"
+            },
+            "telefono": {
+              "default": "",
+              "title": "Telefono",
+              "type": "string"
+            }
+          },
+          "required": [
+            "nombres",
+            "empresa_id"
+          ],
+          "title": "CrearPersonaArgs",
+          "type": "object"
+        }
+      }
+    }
+  ]
+}

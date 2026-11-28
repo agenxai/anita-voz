@@ -1,0 +1,15 @@
+.venv/
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+console-recordings/
+.DS_Store
+.pytest_cache/
+.ruff_cache/
+logs/
+recordings/
+*.log
+verificaciones/*
+!verificaciones/README.md
