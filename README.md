@@ -8,6 +8,15 @@ datos que faltan y registra la solicitud por iniciativa propia.
 No incorpora Langfuse, RAG ni telefonía.
 No activa un modelo adicional de transcripción de entrada.
 
+## Funcionalidad en diseño
+
+La rama `feat/guardar-conversaciones` contiene la
+[spec del historial de conversaciones](docs/specs/spec-guardar-conversaciones/SPEC.md),
+con diseño técnico y casos de aceptación. Propone guardar transcripción de ambas
+partes y acciones de tools en PostgreSQL, con captura incremental y recuperación.
+La grabación de audio se incorpora después. Esta capacidad todavía no está
+implementada; el funcionamiento actual sigue descrito a continuación.
+
 ## Organización del código
 
 ```text
