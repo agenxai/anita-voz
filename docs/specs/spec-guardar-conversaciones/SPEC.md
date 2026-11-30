@@ -1,7 +1,7 @@
 ---
 id: SPEC-guardar-conversaciones
 date: 2026-11-30
-status: propuesta-para-revision
+status: implementado-verificado-localmente
 branch: feat/guardar-conversaciones
 companions:
   - diseno-tecnico.md
@@ -11,14 +11,16 @@ sources: []
 
 # Guardar las conversaciones de Anita
 
-Este documento y sus dos anexos definen el contrato propuesto. En esta rama se
-prepara la especificación; todavía no se implementa la funcionalidad.
+Este documento y sus dos anexos definen el contrato implementado en esta rama.
+La spec se preparó antes del código; el usuario autorizó después su desarrollo
+con GPT-6.1 Sol y verificación independiente. El alcance de las pruebas y los
+límites pendientes se detallan en [validacion.md](validacion.md).
 
 ## Why
 
 El operador necesita revisar lo que ocurrió en una conversación de voz después
-de colgar o reiniciar Anita. Actualmente no conserva un historial propio y la
-transcripción del interlocutor está desactivada. Guardar el diálogo y las
+de colgar o reiniciar Anita. Antes de esta funcionalidad no conservaba un historial propio y la
+transcripción del interlocutor estaba desactivada. Guardar el diálogo y las
 acciones de las herramientas permitirá investigar respuestas, correcciones y
 operaciones del CRM sin depender de haber visto la terminal durante la llamada.
 
@@ -51,7 +53,7 @@ operaciones del CRM sin depender de haber visto la terminal durante la llamada.
 - Separar los datos y dependencias de cada conversación; IDs de sesión, mensaje e invocación no se sustituyen por nombre, correo o teléfono.
 - Excluir claves, cabeceras, entorno, audio y prompt completo de los datos persistidos. Conservar únicamente el texto y los datos de negocio necesarios para revisar la conversación y sus acciones.
 - La durabilidad comienza después de confirmar la escritura local sincronizada o la transacción PostgreSQL; no prometer pérdida cero antes de esa confirmación ni ante pérdida simultánea de todos los volúmenes.
-- No abrir micrófono, desplegar servicios ni implementar código funcional en esta etapa de especificación.
+- No abrir micrófono sin nueva petición ni desplegar telefonía o infraestructura productiva. Se autoriza implementación y PostgreSQL local aislado para desarrollar y verificar.
 
 ## Non-goals
 
@@ -70,8 +72,8 @@ base, recupera lo confirmado y ve claramente qué quedó incompleto.
 
 ## Assumptions
 
-- Se propone PostgreSQL local en Docker para desarrollar, con volumen persistente; el mismo contrato servirá en un servidor. Aquí solo se diseña.
-- La captura será obligatoria al iniciar una sesión: si no hay ningún destino durable utilizable, se rechaza el inicio. La continuidad durante una caída de PostgreSQL depende del journal local.
+- PostgreSQL local en Docker con volumen propio está preparado para desarrollo; la ubicación y operación en servidor siguen pendientes. No equivale a un despliegue productivo.
+- La captura es obligatoria al iniciar una sesión: si no hay ningún destino durable utilizable, se rechaza el inicio. La continuidad durante una caída de PostgreSQL depende del journal local.
 - La primera versión atiende a un interlocutor por sesión y ofrece consulta por CLI al operador con acceso al equipo/base; no incorpora autenticación de una aplicación web.
 - «Completa» significa todos los eventos observables reconciliados, con sus límites expuestos. La transcripción automática puede equivocarse y no demuestra cada palabra efectivamente escuchada.
 

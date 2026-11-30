@@ -1,26 +1,25 @@
-# Diseño técnico propuesto
+# Diseño técnico del historial
 
 Fecha: 30 de noviembre de 2026. Alcance confirmado: texto de ambas partes y
-acciones de tools; audio después. Las decisiones técnicas de este documento se
-presentan para revisión antes de programar.
+acciones de tools; audio después. La propuesta precedió al código; esta versión
+refleja la implementación autorizada y sus límites comprobados localmente.
 
-## Punto de partida comprobado
+## Punto de partida y cambio implementado
 
-Base `b51e840`, rama `feat/guardar-conversaciones`. `uv.lock` y el entorno local
-coinciden en LiveKit Agents y plugin OpenAI **1.8.13**.
+La spec partió de `b51e840`; la implementación parte de la spec versionada en
+`64d627c`, rama `feat/guardar-conversaciones`. LiveKit Agents y plugin OpenAI
+siguen en **1.8.13**.
 
-| Archivo actual | Evidencia y cambio futuro |
+| Archivo | Cambio |
 |---|---|
-| `anita/assistant.py` | Realtime directo, `input_audio_transcription=None`; crea una sesión por conversación y protege el saludo del ruido. Integrará captura antes del saludo. |
-| `agent.py` | Registra `rtc_session` sin callback final. Incorporará finalización manteniendo la entrada CLI. |
-| `anita/tools/crm.py` | Ocho tools; no se cambiarán firmas, argumentos ni reglas para añadir historial. |
-| `anita/services/crm.py` | Tiene resultados inciertos y bloqueo local de escrituras pendientes. El historial reflejará esos límites sin intentar resolverlos repitiendo operaciones. |
-| `anita/config.py` | Carga local de entorno al iniciar, secretos fuera de `repr`; se ampliará conservando ese comportamiento. |
-| `tests/test_assembly.py` | Exige transcripción desactivada. Esa expectativa cambiará de forma intencional al implementar. |
+| `anita/assistant.py` | Transcripción integrada mediante `AudioTranscription`, captura antes del saludo y limpieza de sesión/recorder/repositorio aun ante cancelación o fallo. |
+| `agent.py` | Callback público `on_session_end`; timeouts de cierre de 30 s. Conserva la entrada CLI. |
+| `anita/tools/crm.py`, `services/crm.py` | Ocho tools y reglas preservadas. El historial observa resultados e incertidumbre sin repetir operaciones. |
+| `anita/config.py` | Configuración de historial y ASR; cargar entorno sigue siendo explícito y los secretos no aparecen en `repr`. |
+| `tests/test_history*.py`, `test_assembly.py` | Contrato público, persistencia real, fallos, exportación, migración, concurrencia y limpieza del ensamblaje. |
 
-No hay PostgreSQL, migraciones, grabador persistente o memoria entre sesiones en
-el proyecto actual. El historial de esta aplicación será independiente de Twenty
-y de la implementación corporativa de BIOS.
+El historial propio es independiente de Twenty y de la implementación corporativa
+de BIOS. Guardarlo no incorpora memoria entre sesiones.
 
 ## Recorrido de los datos
 
@@ -39,10 +38,10 @@ el hecho de registrar un evento.
 
 ## Transcripción y eventos LiveKit
 
-Se propone `OPENAI_TRANSCRIPTION_MODEL=gpt-4o-transcribe`, configurable, y
-`language=es` mediante la configuración de transcripción aceptada por el SDK.
-Verificar acceso y compatibilidad en la prueba inicial. El modelo conversacional
-seguirá recibiendo y generando audio directamente.
+Se usa `OPENAI_TRANSCRIPTION_MODEL=gpt-4o-transcribe`, configurable, y
+`language=es` mediante el objeto público `openai.types.realtime.AudioTranscription`.
+El SDK requiere ese objeto; un diccionario falla al acceder a `.model` en sus
+métricas. El modelo conversacional sigue recibiendo y generando audio directamente.
 
 La transcripción de entrada es asíncrona y puede llegar después de la respuesta;
 su texto es una aproximación independiente de la interpretación del modelo y se
@@ -80,42 +79,47 @@ En 1.8.13, `UserInputTranscribedEvent` incluye `item_id`; el motor asigna a los
 finales de OpenAI el inicio de habla disponible. Se comprobó en el código
 instalado, además de consultar la documentación.
 
-### Riesgo que debe resolver la primera prueba técnica
+### Límite comprobado de la superficie pública
 
 El motor OpenAI de 1.8.13 puede registrar un fallo ASR solo en su logger; si había
 texto parcial, puede emitirlo después como final. Por tanto, `is_final=True` y un
 reporte de cierre no bastan para certificar cobertura.
 
-La prueba debe comprobar qué fallos y huecos son detectables con las APIs públicas
-y el modelo configurado. Usar estados de habla y transcripciones para señalar
-intervalos sin texto; correlacionar por ID cuando exista y no inventar un ID de
-proveedor cuando no exista. Si falta señal suficiente, mantener cobertura
-`unknown` y documentar el límite. No usar atributos privados ni modificar el SDK
-para declarar falsamente que la captura está completa. Resolver el límite o
-revisar esta spec antes de prometer cobertura más fuerte.
+La prueba de contrato reproduce esta señal pública indistinguible; no permite
+certificar cobertura completa. El cierre normal conserva `unknown` con razón
+`sdk_asr_failure_not_fully_observable`; timeout, truncamiento o pérdida conocidos
+producen `partial`. Se correlaciona por item cuando existe y se conserva texto
+sin correlación como evento, sin inventar IDs de proveedor. No se usan atributos
+privados ni se modifica el SDK. La transcripción sintética real complementa estas
+pruebas; no demuestra que todos los fallos ASR sean observables.
 
 ## Persistencia y recuperación
 
-PostgreSQL será el historial central. Se propone `psycopg` con pool asíncrono y
-migraciones SQL versionadas; elegir y fijar versiones al implementar. Una
-instancia local Docker con volumen facilitará las pruebas, sin compartir base,
-tablas o usuario con Twenty. No se despliega en esta rama de especificación.
+PostgreSQL es el historial central, con `psycopg` **3.3.9**, pool **3.3.3** y
+migración SQL versionada. Se verificó con PostgreSQL 17 en Docker y bases
+exclusivas de prueba. El Compose de desarrollo usa volumen propio y puerto
+`127.0.0.1:55433`, sin compartir tablas o credenciales con Twenty. No es un
+despliegue productivo.
 
-El journal será JSONL saneado por conversación, en un volumen persistente con un
+El journal es JSONL saneado por conversación, en un volumen persistente con un
 único escritor y propiedad identificable por proceso/worker. No usar `/tmp` ni
 el filesystem efímero del contenedor para datos que deban sobrevivir.
 
-| Parámetro inicial propuesto | Comportamiento |
+| Parámetro implementado | Comportamiento |
 |---|---|
-| Cola: 1.000 eventos por worker | Límite explícito; no crecer sin control ni descartar silenciosamente. |
-| Sincronización: cada 1 s o 50 eventos | Confirmar durabilidad solo tras `fsync`; las escrituras pendientes todavía son volátiles. |
-| Journal pendiente: 100 MiB por worker | Límite de continuidad si PostgreSQL cae; disco lleno termina la captura de forma controlada. |
+| Cola: 1.000 eventos por grabador | Límite explícito; no crecer sin control ni descartar silenciosamente. |
+| Sincronización: `fsync` por evento en hilo | Confirmar durabilidad solo tras `fsync`; las escrituras pendientes todavía son volátiles. |
+| Journal pendiente: 100 MiB por grabador | Límite de continuidad si PostgreSQL cae; disco lleno termina la captura de forma controlada. |
 | Timeout DB: 2 s; reintento con jitter hasta 30 s | Reintentar persistencia sin bloquear audio y sin repetir una tool. |
 | Drenaje final: hasta 10 s | Configurar los timeouts del ciclo de cierre por encima del drenaje; si expira, dejar pendiente y recuperar después. |
 
-Son valores de diseño para comenzar las pruebas, no capacidad productiva medida.
-La sincronización de 1 s es un objetivo de vaciado, no una garantía bajo bloqueo
-del sistema; un corte puede perder todo lo que aún no obtuvo confirmación durable.
+Son límites iniciales verificados localmente, no capacidad productiva medida.
+El `fsync` por evento refuerza el batch propuesto originalmente; el callback solo
+encola. Un corte puede perder lo que aún no obtuvo confirmación durable. El
+heartbeat se emite cada 15 s. Un cierre cancelado espera la tarea compartida de
+limpieza y sus hilos; si el drenaje expira se intenta persistir un marcador
+`partial` antes de liberar el lock. Un bloqueo del sistema de archivos puede
+retrasar esa limpieza más allá del timeout de drenaje.
 
 - Mantener el mismo `event_id` en cada reintento. Una clave de origen identifica
   evento/item/revisión o fase de tool, para deduplicar también fuentes solapadas.
@@ -140,11 +144,11 @@ eventos. Esta versión no replica el journal ni garantiza supervivencia ante la
 pérdida simultánea del volumen y la base. Una consulta debe mostrar cuándo hay
 datos pendientes o una señal de vida vencida, aunque el proceso haya muerto.
 
-## Modelo de datos propuesto
+## Modelo de datos
 
 | Tabla | Campos y reglas principales |
 |---|---|
-| `conversations` | UUID, canal `console`/`livekit_room`, inicio/fin UTC, motivo y estados, referencias LiveKit disponibles, owner/lease, heartbeat, versión SDK/modelo/voz, huella de prompt y revisión de código, último ack y reporte final saneado. |
+| `conversations` | UUID, canal `console`/`livekit_room`, inicio UTC y evento final con fecha UTC, motivo y estados, referencias LiveKit disponibles, owner/lease, heartbeat, versión SDK/modelo/voz, huella de prompt y revisión de código, último ack y reporte final saneado. |
 | `conversation_events` | UUID, conversation FK, clave de origen única dentro de la conversación, `received_seq`, tiempos/origen, tipo, IDs fuente y payload JSONB permitido con versión de esquema. Registro central de eventos. |
 | `conversation_turns` | Conversation FK + `source_item_id` únicos, rol, texto vigente, revisión, origen, tiempos de habla/recepción disponibles, interrupción y calidad/cobertura. Proyección de mensajes. |
 | `tool_executions` | Conversation FK + `tool_call_id` únicos, nombre, argumentos, inicio/fin, resultado permitido, estado técnico y certeza del resultado de negocio; IDs Twenty devueltos o utilizados. |
@@ -163,7 +167,7 @@ confirmado; no inferir si Twenty alcanzó a escribir.
 
 ### Estados separados
 
-| Dimensión | Valores propuestos y significado |
+| Dimensión | Valores y significado |
 |---|---|
 | Ciclo de sesión | `active`, `closed`, `abandoned`, `failed`; conservar además razón literal normalizada del SDK. |
 | Captura | `pending`, `complete`, `partial`, `unknown`; faltantes e incertidumbres se guardan como razones estructuradas. |
@@ -174,9 +178,9 @@ solo expresa cobertura de eventos observables. Si no puede determinarse, usar
 `unknown`; un hueco conocido produce `partial`. No convertir `closed` en `WON`
 ni deducir éxito de CRM a partir del relato de Anita.
 
-## Organización del código futuro
+## Organización del código
 
-| Responsabilidad | Ubicación propuesta |
+| Responsabilidad | Ubicación |
 |---|---|
 | Contratos de eventos, turnos y estados | `anita/history/models.py` |
 | Adaptación de eventos públicos LiveKit | `anita/history/capture.py` |
@@ -190,23 +194,27 @@ ni deducir éxito de CRM a partir del relato de Anita.
 repositorio, reloj y journal simulados. Importar módulos no abre la base, carga
 credenciales ni inicia audio. No pasar todo `Settings` al grabador o al reporte.
 
-Configuración futura: URL de base secreta, directorio durable, modelo ASR y
+Configuración: URL de base secreta, directorio durable, modelo ASR y
 límites anteriores, documentados con ejemplos sin credenciales reales.
 Comprobaciones de configuración/almacenamiento deben fallar antes de habilitar
 el audio de conversación cuando no haya destino durable utilizable.
 
 ## Consulta, exportación y conservación
 
-Interfaz CLI propuesta; estos comandos **todavía no existen**:
+Interfaz CLI implementada (configuración y ejemplos en el README):
+
+- `uv run python -m scripts.historial migrar`
 
 - `uv run python -m scripts.historial listar --limite 20`
 - `uv run python -m scripts.historial ultima`
 - `uv run python -m scripts.historial ver <conversation_id>`
 - `uv run python -m scripts.historial exportar <conversation_id> --formato markdown --salida <archivo>`
 - `uv run python -m scripts.historial recuperar`
-- `uv run python -m scripts.historial purgar --antes-de <fecha-UTC>`
+- `uv run python -m scripts.historial purgar --antes-de <fecha-UTC> --confirmar`
 
-Ordenar sesiones por inicio UTC e ID para desempatar; limitar y paginar listados.
+Los listados se ordenan por inicio UTC e ID para desempatar y admiten límite y
+offset. Detalle y exportación usan un snapshot `REPEATABLE READ` para mantener
+coherentes estado, turnos, tools y eventos durante commits concurrentes.
 La vista y los exports incluyen diálogo, acciones y advertencias de captura y
 almacenamiento. Mostrar que una vista PostgreSQL puede estar atrasada si hay
 journal sin recuperar. Los comandos de lectura/exportación no llaman proveedores.
@@ -241,5 +249,5 @@ Consultadas el 30 de noviembre de 2026:
 
 Contraste local con `livekit/agents/voice/events.py`, `voice/agent_activity.py`,
 `voice/report.py`, `job.py` y `llm/_realtime/openai.py` del SDK 1.8.13. La
-verificación del contrato instalado no constituye una prueba real de la nueva
-captura. Este diseño no acredita capacidad, latencia ni carga productiva.
+verificación de audio sintético y PostgreSQL se documenta en `validacion.md`.
+Este trabajo no acredita capacidad, latencia ni carga productiva.

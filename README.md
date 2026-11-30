@@ -6,16 +6,17 @@ crear y actualizar empresas, personas y oportunidades en Twenty mediante functio
 Al detectar una necesidad comercial o de atención concreta, Anita recoge los
 datos que faltan y registra la solicitud por iniciativa propia.
 No incorpora Langfuse, RAG ni telefonía.
-No activa un modelo adicional de transcripción de entrada.
+Activa transcripción de entrada integrada en OpenAI para conservar el diálogo.
+El historial propio guarda texto y acciones de herramientas en PostgreSQL, con
+un journal local de recuperación; todavía no graba audio.
 
-## Funcionalidad en diseño
+## Historial de conversaciones
 
-La rama `feat/guardar-conversaciones` contiene la
-[spec del historial de conversaciones](docs/specs/spec-guardar-conversaciones/SPEC.md),
-con diseño técnico y casos de aceptación. Propone guardar transcripción de ambas
-partes y acciones de tools en PostgreSQL, con captura incremental y recuperación.
-La grabación de audio se incorpora después. Esta capacidad todavía no está
-implementada; el funcionamiento actual sigue descrito a continuación.
+Implementado en la rama `feat/guardar-conversaciones`, según la
+[spec del historial](docs/specs/spec-guardar-conversaciones/SPEC.md).
+La [configuración y los comandos](#historial-persistente-de-conversaciones)
+permiten guardar, consultar, exportar y recuperar transcripciones y tools.
+La transcripción puede fallar: cada consulta muestra su estado de cobertura.
 
 ## Organización del código
 
@@ -30,6 +31,11 @@ anita/
   tools/crm.py                Function tools de LiveKit y errores para el modelo
   services/crm.py             Validaciones, relaciones y reuso de registros
   integrations/twenty.py      HTTPS, filtros y formatos REST de Twenty
+  history/                    Contratos y captura de eventos públicos LiveKit
+  services/history.py         Escritor, cierre y recuperación del historial
+  integrations/history_*.py   PostgreSQL y journal durable por conversación
+migrations/                   Esquema SQL versionado
+compose.history.yaml          PostgreSQL local opcional
 tests/                        Pruebas locales y contrato del modelo anterior
 scripts/                      Verificaciones con proveedores y conversaciones
 verificaciones/               Resultados y muestras conservados
@@ -58,7 +64,9 @@ sigue dependiendo del modelo y del prompt; no es una máquina de estados validad
 ## Probar con el micrófono
 
 Necesitas `uv`, una clave de la API de OpenAI con acceso al modelo elegido,
-conexión a internet y permiso de micrófono para la terminal. Los auriculares
+conexión a internet, PostgreSQL y el journal configurados como se explica
+en [Historial persistente](#historial-persistente-de-conversaciones), y permiso
+de micrófono para la terminal. Los auriculares
 ayudan a evitar que el micrófono capture la voz del agente.
 
 Desde esta carpeta:
@@ -330,3 +338,103 @@ ejecutadas por instalar dependencias o comprobar la sintaxis.
 - [Catálogo de monedas ISO 4217 usado por el adaptador](https://pypi.org/project/iso4217/).
 - [API de Twenty](https://docs.twenty.com/developers/extend/api).
 - [Function tools de LiveKit](https://docs.livekit.io/agents/logic/tools/definition/).
+
+## Historial persistente de conversaciones
+
+Cada conversación obtiene un UUID propio antes del saludo. Se guardan texto de
+ambos lados y las ocho herramientas (argumentos, fases, resultados e incertidumbre),
+sin grabar audio. No añade memoria entre llamadas ni escribe Twenty al recuperar.
+OpenAI sigue siendo Realtime directo `gpt-realtime-2.1` con `marin`; el ASR integrado
+configurable `gpt-4o-transcribe`, idioma `es`, añade consumo de transcripción.
+
+Configure `HISTORY_DATABASE_URL` con una base/usuario **exclusivos de Anita**, sin
+reutilizar credenciales o tablas Twenty, y `HISTORY_DIRECTORY` con una ruta durable
+privada. No usar `/tmp` o disco efímero para operar. El directorio se crea con modo
+0700; journals, locks, checkpoints y exportaciones con 0600. PostgreSQL debe vivir
+en red privada. No hay servidor, retención ni control de acceso productivos aprobados.
+
+Para crear el PostgreSQL de desarrollo con Docker, define en `.env.local`
+`HISTORY_POSTGRES_PASSWORD` con una contraseña exclusiva y utiliza la misma en
+`HISTORY_DATABASE_URL=postgresql://anita:CONTRASEÑA@127.0.0.1:55433/anita_history`.
+Codifica los caracteres reservados de la contraseña si la construyes como URL.
+El volumen de Compose conserva los datos al detener el contenedor; `down -v`
+los elimina. No publiques este puerto a internet.
+
+```bash
+docker compose --env-file .env.local -f compose.history.yaml up -d history-postgres
+```
+
+En el equipo de desarrollo actual ya está preparado con credenciales locales
+propias; los archivos de configuración y datos permanecen fuera de Git.
+
+```bash
+uv run python -m scripts.historial migrar
+uv run agent.py console --input-device 1 --output-device 2
+uv run python -m scripts.historial listar --limite 20 --offset 0
+uv run python -m scripts.historial ultima
+uv run python -m scripts.historial ver CONVERSATION_UUID
+mkdir -p history-exports
+uv run python -m scripts.historial exportar CONVERSATION_UUID --formato markdown --salida history-exports/historial.md
+uv run python -m scripts.historial exportar CONVERSATION_UUID --formato json --salida history-exports/historial.json
+uv run python -m scripts.historial recuperar
+uv run python -m scripts.historial purgar --antes-de 2026-01-01T00:00:00Z --confirmar
+```
+
+`migrar` aplica SQL aditivo versionado; el arranque también verifica la migración
+cuando la base está disponible. Importar módulos o pedir `--help` no abre audio,
+base ni proveedores. La captura verifica el journal antes de `session.start` y se
+suscribe antes del saludo. La consulta/exportación usa solo PostgreSQL y archivos
+locales. Los exports nunca sobrescriben un archivo existente.
+
+El callback copia campos públicos permitidos y encola sin SQL/disco/HTTP. El
+escritor usa hilo para fsync **por evento** (más fuerte que el batch propuesto),
+y commit transaccional de evento/proyección; solo compacta tras confirmar commits.
+Cada grabador tiene cola de 1000 cupos y journal pendiente de 100 MiB.
+Timeout DB 2 s, heartbeat 15 s
+y drenaje final 10 s. `HISTORY_QUEUE_LIMIT`, `HISTORY_MAX_BYTES` y
+`HISTORY_DRAIN_TIMEOUT` permiten ajustar los límites. No son capacidad de audio o
+producción medida. Ante caída DB el journal permite continuar dentro del límite;
+saturación o fallo de disco solicita cierre controlado y marca captura parcial.
+Un evento en la cola todavía es volátil: la durabilidad comienza tras fsync.
+
+Los replays usan IDs y claves de origen estables, con bloqueo exclusivo del
+journal y transacción idempotente. Nunca reejecutan tools. Un commit con respuesta
+perdida se reenvía con el mismo ID. La última línea incompleta se conserva y se
+informa; otra corrupción impide recuperar ese archivo. Los procesos activos
+conservan su lock. Para abandonar un registro se exige propietario local con PID
+comprobado inactivo; propietario remoto, PID reutilizado o evidencia insuficiente
+conserva incertidumbre. Lease vencido por sí solo nunca demuestra muerte. La CLI
+advierte sobre heartbeat vencido, captura incierta y journal local pendiente.
+
+**Cobertura:** LiveKit 1.8.13 puede convertir el parcial de un ASR fallido en final
+sin exponer el fallo como evento público. La prueba de contrato reproduce la
+superficie pública; por ello incluso un cierre normal conserva `capture=unknown`
+con razón `sdk_asr_failure_not_fully_observable`. Timeout/error conocido produce
+`partial`. `closed` describe la sesión, no acredita transcripción completa ni éxito
+comercial. Sin audio grabado no se certifica exactamente lo que se escuchó; se
+conservan interrupciones y reproducción incierta. Las fechas de habla disponibles
+priorizan la vista; cada evento conserva además el orden de recepción.
+
+El reporte final es una fuente complementaria saneada (IDs/duración/versión), sin
+serializar opciones, prompt, entorno, headers o frames. El prompt se identifica
+por SHA-256; `ANITA_CODE_REVISION` puede fijar la revisión desplegada. El saneamiento
+elimina claves sensibles y patrones de secretos; conserva PII comercial pertinente,
+no anonimiza el diálogo. Journal, historial y exports quedan fuera de Git.
+
+La purga solo afecta sesiones inactivas y crea tombstones transaccionales antes de
+borrar, para impedir que un journal antiguo resucite datos. La CLI compacta sus
+journals recuperables; backups y exportaciones externos tienen retención separada.
+No hay purga automática. Pérdida simultánea de DB y volumen local no está cubierta.
+
+Pruebas sin proveedores/audio:
+
+```bash
+uv run python -m unittest discover -s tests -v
+HISTORY_TEST_DATABASE_URL=postgresql://USUARIO:CLAVE@127.0.0.1:PUERTO/BASE_AISLADA uv run python -m unittest discover -s tests -p 'test_history_postgres.py' -v
+```
+
+Referencias del contrato: [LiveKit Data hooks](https://docs.livekit.io/testing/observability/data/),
+[eventos públicos](https://docs.livekit.io/reference/agents/events/),
+[OpenAI Realtime integrado](https://docs.livekit.io/agents/models/realtime/openai/) y
+[eventos Realtime OpenAI](https://developers.openai.com/api/reference/resources/realtime/server-events).
+Contraste de APIs con SDK/plugin instalados 1.8.13, 30 de noviembre de 2026.
