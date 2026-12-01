@@ -27,6 +27,16 @@ Integra Langfuse local con Docker, trazas relacionadas mediante `conversation_id
 y proyección del diálogo/tools con datos personales ocultos antes de exportar.
 El [montaje local y acceso](docs/langfuse-local.md) conserva el historial durable en PostgreSQL.
 
+## Audio en Langfuse · propuesta
+
+La rama `feat/audio-langfuse-seaweedfs` contiene la
+[spec de grabación y SeaweedFS](docs/specs/spec-audio-langfuse-seaweedfs/SPEC.md),
+pendiente de aprobación antes de desarrollar. Propone grabar el audio original
+de consola y reproducirlo en su traza Langfuse con almacenamiento local privado,
+conservando los objetos existentes al sustituir MinIO. Depende del
+[PR #4 de Langfuse](https://github.com/agenxai/anita-voz/pull/4).
+Todavía no implementa grabación, migración, salas ni telefonía.
+
 ## Organización del código
 
 ```text
