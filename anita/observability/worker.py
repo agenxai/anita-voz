@@ -10,7 +10,7 @@ def main():
     snapshot=json.loads(raw)
     r=LocalRedactor()
     for payload in snapshot:
-        r.learn(payload,kind='FINCA' if 'company' in payload.get('tool','') else 'PERSONA')
+        r.learn(payload,kind='TITLE' if 'opportunity' in payload.get('tool','') else 'FINCA' if 'company' in payload.get('tool','') else 'PERSONA')
     print(json.dumps({'values':[r.value(p) for p in snapshot],'omitted':r.omitted},ensure_ascii=False))
 
 

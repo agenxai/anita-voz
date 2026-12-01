@@ -63,11 +63,12 @@ registros pertinentes, limitaciones Realtime y reglas CRM. Credenciales, destino
 productivo y políticas no definidos no se presentan como aprobados. Backend de
 redacción, timeouts y límites quedaron fijados y probados, sin fallback crudo.
 
-Veredicto: las seis capacidades quedan verificadas para el alcance local y el
-corpus descrito. No certifica carga productiva, completitud acústica ni
+Veredicto histórico previo a la revisión con el usuario: las pruebas cubrían
+transporte, aislamiento y corpus de privacidad, pero resultaron insuficientes
+para acreditar CAP-3 en Messages. La aceptación de contenido se reabre abajo. No certifica carga productiva, completitud acústica ni
 anonimización universal; las omisiones conservadoras de contenido son visibles.
 
-## Aceptación final independiente · 30 de noviembre de 2026
+## Evidencias de la primera implementación · 30 de noviembre de 2026
 
 | Verificación | Resultado observado |
 |---|---|
@@ -113,3 +114,56 @@ intento, sin replay automático, backfill u outbox adicional. Los IDs determinis
 son referencias de correlación, no una garantía de idempotencia del servidor.
 Los contadores obtenidos durante la ingestión asíncrona deben interpretarse con
 esta limitación; no representan una factura de OpenAI.
+
+## Corrección de contenido e Inputs · aceptación independiente
+
+La observación del usuario reveló dos fallos: Messages vacío pese a spans
+aceptados y ocultación de mensajes completos por reglas demasiado amplias.
+El 30 de noviembre se contrastaron dos fixtures ficticios en la UI 4.90.0:
+
+- Chat completo solo en AGENT raíz: Preview legible, Messages sin mensajes.
+- Mensajes estructurados en GENERATION y TOOL con call ID común: Messages
+  presenta user, assistant y herramienta expandible con Input/Output correctos.
+
+Estas pruebas de formato no son inferencias reales ni aceptación del runtime.
+El cierre exige ahora audio Realtime sintético con CRM en memoria, lectura
+API/PG, prueba visual de Messages de esa nueva traza, argumentos/resultados
+y entradas/salidas de las inferencias reales, ausencia de duplicados y
+regresión completa. Las identidades personales se ocultan por segmento; no
+se acepta como éxito un saludo o una consulta normal totalmente omitidos.
+
+### Resultado final de la corrección
+
+El subagente implementó y recibió feedback; el agente principal revisó fuente,
+contratos, pruebas y UI por separado. Se corrigieron ocultación excesiva, mapping
+de Messages, duplicación de tipos por metadatos de setup y espejo del chat en
+Input/Output de la raíz. El alcance local de CAP-3 queda aceptado con los límites
+de captura ya documentados.
+
+| Comprobación | Evidencia final |
+|---|---|
+| Suite completa | **139 pruebas**, sin skips, 15,761 s, PostgreSQL exclusivo de pruebas. Incluye fallo y timeout reales del subproceso redactor; gen/tool diferidas conservan IDs/padre/tiempos/estado/consumo una vez y exportan sin IO ni PII ante ese fallo. |
+| Audio Realtime nuevo | Dos WAV ficticios, salida silenciosa, CRM en memoria. Crear empresa/persona/oportunidad y añadir teléfono al mismo contacto. Historial closed/synced; cierre de observabilidad **1,513 s**. |
+| Correlación/entrega | **30 observaciones**, **6 GENERATION reales**, **4 TOOL**; mismos call IDs en historial, IO y ejecución. 30 aceptadas por HTTP, cero fallidas/suprimidas/no verificadas; cero huérfanos o descartes. |
+| IO y uso | Seis inferencias con Input/Output y procedencia explícita; llamadas en assistant.tool_calls asociadas al resultado. 32.643 tokens de entrada y 1.101 de salida observados, sin sumar dos veces modalidades ni setup. No equivalen a facturación. |
+| Utilidad/privacidad | Content=redacted, cero campos totalmente omitidos en esta traza. Saludo, consulta de 450 gallinas, negativa de contacto, títulos y detalle técnico legibles; nombre/finca/teléfono ocultos. Null/vacíos y tipos conservados. Corpus negativo y protobuf completo verificados. |
+| UI real | Messages muestra ambos lados, cuatro herramientas expandibles con Input/Output. Preview de realtime_inference permite revisar el contexto observado y la respuesta/llamada. Comprobación visual independiente, no inferida de HTTP200. |
+| Raíz de respaldo | Fixture sin OpenAI/CRM: Input de metadata fija y Output con un único snapshot de diálogo. Preview comprobado sin duplicación. No se usa para simular GENERATION ni se afirma que alimente Messages. |
+| Contratos/higiene | Prompt, voz/modelo, ocho schemas, servicios/reglas CRM, dependencias y comando sin cambios. Diff check, compilación y escaneo de 67 archivos contra credenciales locales correctos. |
+
+Identidades y evidencia local ignorada:
+
+- Audio aceptado: conversación `3b32f61d-7b5b-4c73-97ac-42781d41d6bd`,
+  traza `ac7bae56e162187643630ef0a4ad4774`.
+- Fixture raíz posterior: traza `919b53306a2ea4073f1e2180fd6385ca`, sin modelo/CRM.
+- `verificaciones/langfuse-correccion-io-final.json`: checks, API/PG y CRM ficticios.
+- `verificaciones/langfuse-correccion-final-ui.png`: Messages con Input/Output
+  de crear_empresa y respuesta de Anita; capturas adicionales del diálogo/tool.
+
+El Input de la generación es contexto **observado**, no el request exacto ni el
+contexto interno del servidor Realtime. El harness conserva capture=partial por
+reporte JobContext ausente y límites de observación ASR del SDK; no acredita
+completitud acústica. Export=unverified en el registro automático significa que
+el runtime no consulta la UI: aquí la ingestión y representación se comprobaron
+independientemente. No se inició micrófono ni se escribió en Twenty real. Las
+trazas humanas anteriores no se reexportaron; conservarán el formato anterior.

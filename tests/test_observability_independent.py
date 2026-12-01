@@ -212,3 +212,52 @@ class SpanishPrivacyIndependentTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TraceReadabilityIndependentTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import spacy
+        cls.nlp = spacy.load('es_core_news_sm', disable=['parser','lemmatizer','attribute_ruler'])
+
+    def test_conversation_remains_readable_around_private_entities(self):
+        redactor = LocalRedactor(self.nlp)
+        texts = [
+            'Hola, soy Anita, su asistente virtual de Grupo BIOS. ¿En qué le puedo ayudar hoy?',
+            'Me llamo Zulma Perdomo y vengo de la finca La Nubecita. Necesito cotizar alimento para 450 gallinas. Por ahora no deseo dar correo ni teléfono.',
+            'Mi celular es +57 300.123.45.67 y mi correo es zulma.perdomo@example.com. Prefiero recibir una cotización para 450 gallinas.',
+            'Desde ayer tengo 450 gallinas y necesito alimento de postura.',
+        ]
+        for text in texts: redactor.learn(text)
+        clean = [redactor.text(text) for text in texts]
+        self.assertEqual(clean[0], texts[0])
+        self.assertIn('Necesito cotizar alimento para 450 gallinas', clean[1])
+        self.assertIn('no deseo dar correo ni teléfono', clean[1])
+        self.assertIn('Prefiero recibir una cotización para 450 gallinas', clean[2])
+        self.assertIn('450 gallinas', clean[3])
+        joined = json.dumps(clean, ensure_ascii=False).casefold()
+        for private in ('zulma', 'perdomo', 'nubecita', '300.123', 'example.com'):
+            self.assertNotIn(private, joined)
+        self.assertNotIn('[contenido omitido]', joined)
+
+    def test_null_empty_and_non_person_title_keep_original_meaning(self):
+        redactor = LocalRedactor(self.nlp)
+        payload = {'tool':'create_opportunity', 'arguments': {
+            'name':'Cotizar alimento para 450 gallinas', 'email':None,
+            'phone':'', 'amount':0, 'currency':'COP', 'company_id':None}}
+        redactor.learn(payload)
+        clean = redactor.value(payload)['arguments']
+        self.assertEqual(clean['name'], payload['arguments']['name'])
+        self.assertIsNone(clean['email'])
+        self.assertEqual(clean['phone'], '')
+        self.assertEqual(clean['amount'], 0)
+        self.assertIsNone(clean['company_id'])
+
+    def test_late_structured_identity_masks_earlier_conversation(self):
+        redactor = LocalRedactor(self.nlp)
+        earlier = 'Recibimos su solicitud, Zulma, para 450 gallinas de postura.'
+        redactor.learn(earlier)
+        redactor.learn({'first_name':'Zulma','last_name':'Perdomo'})
+        cleaned = redactor.text(earlier)
+        self.assertNotIn('Zulma', cleaned)
+        self.assertIn('450 gallinas de postura', cleaned)

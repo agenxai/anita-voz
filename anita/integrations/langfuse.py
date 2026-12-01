@@ -6,6 +6,7 @@ import re
 import threading
 import time
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
+from opentelemetry.proto.common.v1.common_pb2 import KeyValue, AnyValue
 from opentelemetry.exporter.otlp.proto.common.trace_encoder import encode_spans
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 
@@ -27,12 +28,12 @@ TOOLS={'search_companies','search_people','create_company','create_person','crea
        'update_company','update_person','update_opportunity'}
 VALUES={'gen_ai.system':{'openai'},'gen_ai.provider.name':{'openai'},
     'gen_ai.operation.name':{'generate_content','chat','execute_tool'},
-    'langfuse.observation.type':{'span','tool','generation'},
+    'langfuse.observation.type':{'span','tool','generation','agent'},
     'anita.role':{'user','assistant'},'anita.capture':{'unknown','partial'},'langfuse.trace.metadata.capture':{'unknown','partial'},
     'anita.playback':{'uncertain','not_applicable'},'anita.tool':TOOLS,
     'anita.status':{'running','done','error','cancelled','incomplete'},
     'anita.business_outcome':{'observed_result','unknown','rejected'},
-    'anita.source':{'redacted_projection'},'anita.policy_version':{'1'},
+    'anita.io.source':{'observed_conversation'},'anita.io.limitation':{'realtime_provider_context_not_captured'},'anita.source':{'redacted_projection'},'anita.policy_version':{'1','2'},
     'langfuse.trace.name':{'anita.conversation'}}
 
 
@@ -43,21 +44,22 @@ def allowed_string(key,value):
         return bool(re.fullmatch(r'(?:item|call|msg|fnc|hist)[A-Za-z0-9_-]{1,120}|[0-9a-f-]{36}',value))
     if key=='langfuse.trace.metadata.code_revision':
         return value=='unknown' or bool(re.fullmatch(r'[a-f0-9]{7,40}',value))
-    if key=='langfuse.trace.metadata.policy_version': return value=='1'
+    if key=='langfuse.trace.metadata.policy_version': return value in ('1','2')
     if key=='langfuse.environment': return value=='development'
     if key=='gen_ai.tool.name':
         return value in {'buscar_empresa','buscar_persona','crear_empresa','crear_persona','crear_oportunidad','actualizar_empresa','actualizar_persona','actualizar_oportunidad'}
     if key=='langfuse.observation.completion_start_time':
         return bool(re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:\+00:00|Z)',value))
+    if key=='gen_ai.response.id': return bool(re.fullmatch(r'resp_[A-Za-z0-9_-]{1,120}',value))
     if key=='gen_ai.conversation.id':
         return bool(re.fullmatch(r'[0-9a-f-]{36}|(?:conv|chat|sess)_[A-Za-z0-9_-]{1,120}',value))
     if key in ('gen_ai.request.model','gen_ai.response.model'):
         return bool(re.fullmatch(r'gpt-realtime(?:-2\.1)?(?:-\d{4}-\d{2}-\d{2})?',value))
     return value in VALUES.get(key,set())
 TECHNICAL = {'gen_ai.system','gen_ai.operation.name','gen_ai.request.model','gen_ai.response.model',
-             'gen_ai.provider.name','langfuse.observation.type','langfuse.session.id','anita.conversation_id',
+             'gen_ai.provider.name','gen_ai.response.id','langfuse.observation.type','langfuse.session.id','anita.conversation_id',
              'anita.item_id','anita.call_id','anita.policy_version','langfuse.trace.metadata.capture','anita.capture','anita.playback',
-             'anita.role','anita.tool','anita.status','anita.business_outcome','anita.source',
+             'anita.io.source','anita.io.limitation','anita.role','anita.tool','anita.status','anita.business_outcome','anita.source',
              'langfuse.trace.name','langfuse.observation.completion_start_time','gen_ai.conversation.id','gen_ai.tool.call.id','gen_ai.tool.name','langfuse.trace.metadata.conversation_id','langfuse.trace.metadata.policy_version','langfuse.trace.metadata.code_revision','langfuse.environment'}
 NAMES = {'anita.conversation','anita.dialogue_item','anita.tool_projection','agent_session',
          'realtime_inference','function_tool','agent_turn','user_turn','agent_speaking','user_speaking',
@@ -73,11 +75,13 @@ def safe_payload(spans):
         resource_spans.resource.Clear()
         resource_spans.schema_url=""
         for scope_spans in resource_spans.scope_spans:
+            own_projection=scope_spans.scope.name=='anita.observability'
             scope_spans.scope.Clear()
             scope_spans.schema_url=""
             for span in scope_spans.spans:
                 attrs={a.key:a for a in span.attributes}
                 if 'anita.export_allowed' in attrs and not attrs['anita.export_allowed'].value.bool_value: continue
+                if attrs.get('anita.deferred') and attrs['anita.deferred'].value.bool_value: continue
                 cid=attrs.get('anita.conversation_id')
                 if cid is None or not re.fullmatch(r'[0-9a-f-]{36}',cid.value.string_value):
                     continue
@@ -93,13 +97,18 @@ def safe_payload(spans):
                     value=attr.value
                     if key in ('langfuse.observation.input','langfuse.observation.output'):
                         # Only own projection, already marked by our trusted origin.
-                        if span.name in ('anita.dialogue_item','anita.tool_projection') and attrs.get('anita.source') and attrs['anita.source'].value.string_value=='redacted_projection':
+                        if own_projection and span.name in ('anita.conversation','realtime_inference','function_tool','anita.dialogue_item','anita.tool_projection') and attrs.get('anita.source') and attrs['anita.source'].value.string_value=='redacted_projection':
                             keep.append(attr)
                     elif key in TECHNICAL and value.WhichOneof('value')=='string_value' and allowed_string(key,value.string_value):
                         keep.append(attr)
                     elif key in NUMERIC and value.WhichOneof('value') in ('int_value','double_value','bool_value'):
                         if not (('ttft' in key or 'ttfb' in key or key=='gen_ai.response.time_to_first_chunk') and (value.int_value<0 or value.double_value<0)):
                             keep.append(attr)
+                # Model/configuration metadata must not manufacture a generation.
+                if span.name not in ('realtime_inference','function_tool'):
+                    keep=[attr for attr in keep if attr.key!='langfuse.observation.type']
+                    keep.append(KeyValue(key='langfuse.observation.type',value=AnyValue(
+                        string_value='agent' if span.name=='anita.conversation' else 'span')))
                 span.ClearField('attributes');span.attributes.extend(keep)
                 retained.append(span)
             scope_spans.ClearField('spans');scope_spans.spans.extend(retained)

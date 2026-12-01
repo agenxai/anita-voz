@@ -49,6 +49,9 @@ class SessionCapture:
              'stopped_speaking_at':item.metrics.get('stopped_speaking_at'),
              'playback':'uncertain' if item.role=='assistant' else 'not_applicable'}
         self.emit('turn',p,f'turn:{item.id}')
+        if self.observation:
+            try: self.observation.message_requests(item.id,item.metrics.get('provider_request_ids',[]))
+            except Exception: pass
 
     def on_item(self, event):
         self.item(event.item)

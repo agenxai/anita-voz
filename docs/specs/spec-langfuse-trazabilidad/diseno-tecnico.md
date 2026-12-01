@@ -65,7 +65,7 @@ No incluir datos personales ni credenciales en baggage.
 2. Construir el grabador existente sin ID manual y obtener su UUID público antes de `start`, conservando la continuidad con journal cuando la base esté caída. Inicializar o reutilizar el runtime de telemetría y establecer el contexto de esa conversación antes de `AgentSession.start` y del saludo.
 3. Crear la raíz propia mediante APIs OTel públicas. Guardar en metadata de inicio del historial una referencia con session ID, trace ID principal y proyecto configurado, sin credenciales. Si telemetría está desactivada/fallida, conservar UUID y estado sin inventar IDs.
 4. Iniciar el historial durable y sus listeners existentes. Instalar la captura de telemetría antes del saludo; las tareas de sesión heredan su contexto, aunque el entrypoint retorne después del saludo.
-5. LiveKit produce spans nativos de sesión, turnos, `realtime_inference` y `function_tool`. Estos salen sin contenido crudo. El historial sigue guardando texto y resultados incrementalmente con su contrato actual.
+5. LiveKit produce spans nativos de sesión y turnos sin contenido crudo. Las inferencias `realtime_inference` y herramientas `function_tool` se retienen de forma acotada hasta el cierre, sin exportar antes una copia vacía. El historial sigue guardando texto y resultados incrementalmente con su contrato actual.
 6. Un observer opcional recibe copias acotadas de resultados CRM tipados y las relaciona con `context.function_call.call_id`, API pública comprobada en `voice/events.py`. No cambia schemas, retornos, validaciones ni llamadas HTTP; su fallo se aísla de la tool. Evita reconstruir dicts mediante `eval` de la representación textual del SDK.
 7. Al cerrar la sesión, reconciliar finales e interrupciones y drenar primero el historial. Crear la proyección redactada desde el snapshot final y sus entidades, con referencias de item/call y tiempos originales. No hacer NER en callbacks de audio.
 8. Terminar las observaciones y la raíz propia y esperar asíncronamente los contadores de entrega de esa conversación dentro del presupuesto. Expirar lo pendiente al agotarlo y registrar diagnóstico de telemetría de forma independiente. Liberar listeners/contextos y finalmente recursos propios. Cancelación y errores no pueden saltarse el cierre del historial.
@@ -83,25 +83,49 @@ llamada o referencias heredadas a una traza no exportada.
 | Registro | Fuente y representación |
 |---|---|
 | Ejecución del agente | Spans nativos permitidos; nombre técnico estático, tiempos, relaciones y estado. |
-| Inferencias Realtime | Span nativo `realtime_inference`, modelo, proveedor y métricas disponibles. |
-| Herramientas | Spans técnicos por call ID; proyección redactada con argumentos/resultados, IDs opacos y certeza de negocio conservada. |
+| Inferencias Realtime | La misma identidad nativa `realtime_inference`, modelo, proveedor y métricas disponibles; Input de contexto observado previo y Output asociado por request ID público. |
+| Herramientas | Una sola TOOL por ejecución nativa, con sus mismos IDs/padre/tiempos/estado; Input de argumentos y Output del resultado redactados, call ID, IDs opacos y certeza de negocio conservada. |
 | Diálogo | Observaciones propias `anita.dialogue_item`, rol/item/revisión/interrupción y texto redactado. Al cierre, sin inventar pares de turnos cuando no se pueda ordenar. |
 | Estado de captura | `unknown`/`partial` y razones del historial; la traza no declara transcripción completa. |
 | Referencias CRM | IDs y tipos confirmados; no nuevos fetches, escrituras de correlación ni trazas dentro del servidor Twenty. |
 
-Usar `langfuse.observation.input/output` para el contenido propio ya redactado,
-con metadata de origen; no volver a introducir mensajes crudos en atributos
-GenAI que el filtro nativo elimina. Las copias propias son `span`, sin tokens ni
-modelo añadidos que las conviertan en otra `generation` o invocación `tool`.
-La jerarquía nativa conserva el uso técnico una sola vez.
-No adjuntar toda la conversación a cada inferencia.
+Usar `langfuse.observation.input/output` con mensajes estructurados (roles
+user/assistant/tool, tool_calls y el mismo call ID entre solicitud y resultado).
+En Langfuse 4.90.0 Messages ensambla el diálogo desde GENERATION y TOOL; un chat
+solo en la raíz o en SPAN no satisface este contrato. Se comprobó con la
+[implementación de transcript v4.90.0](https://github.com/langfuse/langfuse/blob/v4.90.0/packages/shared/src/server/transcript/transcript.ts)
+y dos fixtures visuales contrastados. Las [buenas prácticas oficiales](https://langfuse.com/docs/observability/best-practices)
+describen roles, tipos y asociación por call ID.
 
-Si existe span técnico de la misma tool, relacionar ambos por call ID; la UI
-puede mostrar la operación técnica y su proyección de datos, diferenciadas y
-sin contar dos invocaciones de negocio. Tratar finales repetidos y tardíos por
-item/revisión; no deduplicar por similitud de texto. Fijar identidades estables
-para los reintentos de una misma observación y probar el comportamiento de
-reingestión en la versión elegida; no prometer exactamente una vez.
+La proyección reemplaza una vez la exportación diferida, usando APIs públicas de
+OTel y conservando trace/span/padre/tiempos/estado/métricas originales. No crea
+GENERATION para un mensaje, un turno o una copia de la conversación. Las copias
+individuales conservan tipo SPAN, sin tokens; no duplicar TOOL cuando existe su
+ejecución nativa. Ante fallo del redactor todavía pueden exportarse los datos
+técnicos originales, sin contenido.
+
+Los outputs de Anita se asocian mediante `ChatMessage.metrics.provider_request_ids`
+y `gen_ai.response.id`. Las llamadas se enlazan únicamente cuando el ciclo de
+vida público del processor permite identificar una inferencia activa única bajo
+el mismo turno; no usar asignaciones por cercanía temporal ni repetir todas las
+herramientas del turno en cada inferencia. Las asociaciones ambiguas se señalan,
+sin inventarlas. La raíz conserva además el diálogo observado completo en Output para
+consultar mensajes que no admitan enlace fiable. Su Input contiene metadata fija
+`source=observed_conversation, scope=reconciled_snapshot`; no repite el chat en
+ambos campos ni lo presenta como request del proveedor.
+
+**Input observado, no request exacto.** LiveKit Realtime instalado no captura el
+contexto interno del proveedor. El Input contiene el contexto conversacional
+observado anterior a la inferencia, incluyendo llamadas/resultados disponibles;
+Output contiene respuestas y llamadas asociadas. Metadata
+`anita.io.source=observed_conversation` y
+`anita.io.limitation=realtime_provider_context_not_captured` lo explicitan. No
+adjuntar mensajes futuros ni afirmar que representa el payload exacto OpenAI.
+La captura de audio, instrucciones y contexto interno del servidor sigue fuera.
+
+Tratar finales repetidos y tardíos por item/revisión; no deduplicar por similitud
+de texto. Fijar identidades estables para los reintentos de una misma observación
+y probar reingestión en la versión elegida; no prometer exactamente una vez.
 
 ## Referencias en PostgreSQL y consulta
 

@@ -37,7 +37,7 @@ redactada del contenido, conservando PostgreSQL como historial durable de Anita.
   - **success:** La vista incluye sesión, inferencias Realtime y tools con estados y tiempos disponibles; un error, cancelación o resultado de negocio incierto mantiene su significado al compararlo con PostgreSQL.
 - **CAP-3**
   - **intent:** El operador consulta conversación y acciones útiles para depurar, con los datos personales ocultos antes de enviarlos a Langfuse.
-  - **success:** La UI presenta una proyección redactada de texto y tools; los datos señuelo personales y secretos no aparecen en el payload completo exportado. Si el filtro falla o un campo no puede procesarse, se oculta ese contenido y se informa la omisión sin enviar el original.
+  - **success:** La pestaña Messages muestra los turnos de usuario y Anita, las llamadas a tools con sus argumentos y resultados asociados por call ID. Preview permite inspeccionar Input y Output de las inferencias y herramientas reales. La ocultación sustituye entidades personales concretas y conserva saludo, necesidad, cantidades y datos técnicos útiles; no convierte mensajes normales completos en contenido omitido. Null, vacíos y tipos se preservan. Los datos señuelo personales y secretos no aparecen en el payload completo exportado. Ante un fallo real del filtro se omite el campo sin enviar el original. No se añaden inferencias ni tools ficticias para poblar la UI.
 - **CAP-4**
   - **intent:** El operador interpreta tiempos y consumo con el significado correcto para este modelo Realtime.
   - **success:** Las métricas muestran fuente, unidades y disponibilidad; no duplican tokens ni presentan métricas de STT/TTS, costos o latencias telefónicas no observados.
@@ -67,9 +67,10 @@ redactada del contenido, conservando PostgreSQL como historial durable de Anita.
 
 ## Success signal
 
-El operador abre en Langfuse una conversación sintética nueva, lee su versión
-redactada, localiza una tool fallida y otra que completa el contacto, y encuentra
-los mismos IDs en PostgreSQL. Al repetir con Langfuse caído, el agente y el
+El operador abre Messages de una conversación sintética nueva y lee el diálogo
+redactado de ambos lados, expande los argumentos y el resultado de las herramientas
+y consulta Input/Output de la inferencia real en Preview. Localiza una tool
+fallida y otra que completa el contacto, y encuentra los mismos IDs en PostgreSQL. Al repetir con Langfuse caído, el agente y el
 historial siguen funcionando y queda visible la pérdida de telemetría.
 
 ## Assumptions
@@ -82,3 +83,22 @@ historial siguen funcionando y queda visible la pérdida de telemetría.
 
 - ¿Qué plazo de conservación, personas con acceso y aviso al interlocutor se adoptarán antes de usarlo productivamente? El montaje local no resuelve esas decisiones.
 - La operación en servidor y el procedimiento unificado de eliminación entre destinos requieren alcance posterior; esta entrega debe explicar el borrado separado.
+
+## Corrección de aceptación · 30 de noviembre
+
+La revisión con el usuario detectó una brecha real: transporte y spans correctos
+no acreditaban conversación consultable. La versión inicial ocultaba mensajes
+completos y no alimentaba el formato que Messages consume. El usuario confirmó
+que deben verse también los inputs y autorizó corregirlo mediante subagente,
+con revisión y comprobación visual independientes. La aceptación anterior queda
+supeditada a esta corrección. Las trazas antiguas no se reexportan automáticamente.
+
+El input Realtime mostrado será el **contexto conversacional observado** disponible
+en los eventos públicos, con esa procedencia explícita. No se presentará como el
+payload exacto enviado a OpenAI ni como el contexto interno del servidor Realtime,
+que no está capturado por esta integración. Se conservan IDs, tiempos y consumo
+de cada inferencia nativa sin duplicarla.
+
+Corrección aceptada tras revisión independiente: 139 pruebas completas, audio
+Realtime ficticio y comprobación visual de Messages/IO. La evidencia y los límites
+quedan en `validacion.md`.

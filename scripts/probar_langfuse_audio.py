@@ -96,7 +96,7 @@ async def run(args):
         while time.monotonic() < deadline:
             try:
                 candidate = await asyncio.to_thread(read_trace, settings, observation.diagnostic["trace_id"])
-                if any(item.get("name") == "anita.dialogue_item" for item in candidate.get("observations", [])):
+                if len(candidate.get("observations", [])) >= observation.diagnostic.get("spans_http_accepted", 1):
                     trace_data = candidate
                     break
             except Exception as exc:
@@ -105,6 +105,14 @@ async def run(args):
     turns = [turn["data"] for turn in row["turns"]]
     tools = [tool["data"] for tool in row["tools"]]
     observations = (trace_data or {}).get("observations", [])
+    # Langfuse API v2 returns OTLP JSON attributes as serialized strings.
+    # Normalize only the test view before asserting the semantic chat schema.
+    for observation_data in observations:
+        for field in ('input','output'):
+            value=observation_data.get(field)
+            if isinstance(value,str):
+                try: observation_data[field]=json.loads(value)
+                except (ValueError,TypeError): pass
     checks = {
         "scenario_finished": error is None,
         "two_user_turns": sum(t.get("role") == "user" and bool(t.get("text")) for t in turns) >= 2,
@@ -119,7 +127,8 @@ async def run(args):
         checks.update(langfuse_ingested=trace_data is not None,
             native_realtime=any(o.get("name") == "realtime_inference" for o in observations),
             session_correlated=(trace_data or {}).get("sessionId") == recorder.conversation_id,
-            tool_projection=any(o.get("name") == "anita.tool_projection" for o in observations))
+            tools_have_io=all(o.get("input") is not None and o.get("output") is not None
+                for o in observations if o.get("type") == "TOOL"))
         generations=[o for o in observations if o.get('name')=='realtime_inference']
         checks['no_token_double_count']=bool(generations) and all(
             o.get('inputUsage') == o.get('metadata',{}).get('attributes.gen_ai.usage.input_tokens')
@@ -129,11 +138,27 @@ async def run(args):
         dialogue=[o for o in observations if o.get('name')=='anita.dialogue_item']
         checks['useful_redacted_dialogue']=any(
             '[CONTENIDO OMITIDO]' not in str(o.get('output') or '') and bool(o.get('output')) for o in dialogue)
-        projections=[o for o in observations if o.get('name')=='anita.tool_projection']
-        native_calls={o.get('metadata',{}).get('attributes.gen_ai.tool.call.id') for o in observations
-            if o.get('metadata',{}).get('attributes.gen_ai.operation.name')=='execute_tool'}-{None}
-        projected_calls={o.get('metadata',{}).get('attributes.anita.call_id') for o in projections}-{None}
-        checks['native_tools_correlated']=bool(projected_calls) and projected_calls.issubset(native_calls)
+        native_tools=[o for o in observations if o.get('type')=='TOOL']
+        native_calls={o.get('metadata',{}).get('attributes.gen_ai.tool.call.id') for o in native_tools}-{None}
+        history_calls={t['tool_call_id'] for t in tools}
+        checks['native_tools_correlated']=bool(native_calls) and native_calls==history_calls
+        checks['tools_counted_once']=len(native_tools)==len(native_calls)==len(history_calls)
+        checks['generation_counted_once']=len(generations)==len({g['id'] for g in generations}) and all(
+            o.get('name')=='realtime_inference' for o in observations if o.get('type')=='GENERATION')
+        checks['generation_inputs_present']=bool(generations) and all(isinstance(g.get('input'),list) for g in generations)
+        checks['generation_outputs_present']=bool(generations) and all(isinstance(g.get('output'),list) for g in generations)
+        checks['context_source_explicit']=bool(generations) and all(
+            g.get('metadata',{}).get('attributes.anita.io.source')=='observed_conversation' and
+            g.get('metadata',{}).get('attributes.anita.io.limitation')=='realtime_provider_context_not_captured'
+            for g in generations)
+        outputs=[m for g in generations for m in (g.get('output') or []) if isinstance(m,dict)]
+        model_calls={call.get('id') for m in outputs for call in m.get('tool_calls',[])}
+        checks['calls_joinable_in_messages']=history_calls.issubset(model_calls)
+        user_inputs=[m for g in generations for m in (g.get('input') or []) if isinstance(m,dict) and m.get('role')=='user']
+        checks['user_text_in_generation_input']=any('450' in str(m.get('content')) and 'gallinas' in str(m.get('content')).lower() for m in user_inputs)
+        checks['assistant_text_in_generation_output']=any(m.get('role')=='assistant' and bool(m.get('content')) for m in outputs)
+        encoded=json.dumps(observations,ensure_ascii=False).casefold()
+        checks['fictitious_contact_hidden']=all(x not in encoded for x in ('2025550142','202) 555','202)555','ana prueba','prueba finca voz historial'))
     else:
         checks["telemetry_degraded"] = observation.diagnostic["export"] == "degraded"
     result = {"conversation_id": recorder.conversation_id, "checks": checks, "error": error,

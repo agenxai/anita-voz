@@ -467,8 +467,11 @@ historial durable; Langfuse ofrece entrega best effort sin outbox ni replay.
 Al cerrar se drena primero el historial y después se redacta una copia reconciliada.
 El redactor local fija spaCy 3.8.11/es_core_news_sm 3.8.0; corre en subproceso
 terminable con presupuesto de tres segundos. Reglas estructurales, presentación,
-finca y contacto dictado complementan NER. Ante incertidumbre o fallo se omite el
-campo, nunca se utiliza texto original como alternativa. La proyección sigue
+finca y contacto dictado complementan NER. La política `2` sustituye identidades,
+contactos y coordenadas de forma selectiva: conserva saludos, consultas, cantidades,
+títulos comerciales y valores nulos/vacíos. Ante incertidumbre se omite el segmento
+o campo afectado; ante fallo del redactor no se publica contenido. Nunca se utiliza
+texto original como alternativa. La proyección sigue
 siendo seudonimizada: la aceptación cubre fixtures, no garantiza anonimización.
 No se importan conversaciones anteriores ni se exporta audio.
 
@@ -493,9 +496,31 @@ Las métricas proceden de `RealtimeModelMetrics` de LiveKit: TTFT se expresa en
 segundos (`gen_ai.response.time_to_first_chunk`) y el inicio de generación en UTC
 (`completion_start_time`). Los subtotales de modalidad y razonamiento se conservan
 como `anita.usage.*`, fuera de las categorías que Langfuse suma. La caché es
-subconjunto de entrada. Las copias de diálogo son spans instantáneos; las copias
-de tools usan sus timestamps observados de inicio/fin (segundos Unix), como
-spans de datos, para que solo la ejecución nativa cuente como tool.
+subconjunto de entrada. Las copias de diálogo son spans instantáneos. Las inferencias
+Realtime y tools nativas se difieren hasta el cierre y se publican una sola vez,
+con los mismos IDs, padre, tiempos y métricas; la herramienta incorpora argumentos
+originales estructurados y resultado tipado redactados. Se preservan campos omitidos,
+`null`, cadenas vacías y tipos, sin completar defaults en el input observado.
+
+`Messages` recibe mensajes OpenAI con `role`/`content`, `assistant.tool_calls` y
+resultados `tool` correlacionados por call ID. Cada generación sigue representando
+una inferencia real: su IO es **conversación observada**, identificado con
+`anita.io.source=observed_conversation` y
+`anita.io.limitation=realtime_provider_context_not_captured`. No es una copia del
+request/contexto del servidor Realtime: audio, instrucciones y estado exacto del
+proveedor no están disponibles. El mensaje del asistente se enlaza mediante
+`ChatMessage.metrics.provider_request_ids` y `gen_ai.response.id`; una tool se
+enlaza solo a la única inferencia activa bajo el mismo padre OTel cuando empezó.
+Los contextos previos incluyen llamadas/resultados observados, en orden temporal.
+
+La raíz conserva además la conversación observada en Output para Preview; su
+Input contiene solo la metadata fija de procedencia/alcance del snapshot, para
+evitar duplicar el diálogo. Si falta un enlace
+fiable, `orphan_assistant_messages`/`orphan_tools` y `native_association_missing`
+marcan contenido parcial: el respaldo de la raíz no acredita una vista Messages
+completa. No se inventan generaciones ni asociaciones por proximidad temporal.
+Una tool sin ejecución nativa comprobada queda como copia SPAN, sin contar otra
+invocación. El límite adicional de 128 snapshots nativos se diagnostica si desborda.
 
 Reingestión comprobada en Langfuse 4.90.0: al enviar deliberadamente dos veces un
 mismo lote ficticio de dos spans, la API v2 mostró primero cuatro filas con los
