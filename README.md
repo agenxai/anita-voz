@@ -18,6 +18,15 @@ La [configuración y los comandos](#historial-persistente-de-conversaciones)
 permiten guardar, consultar, exportar y recuperar transcripciones y tools.
 La transcripción puede fallar: cada consulta muestra su estado de cobertura.
 
+## Próxima capacidad en diseño: Langfuse
+
+La rama `feat/langfuse-trazabilidad` contiene la
+[spec de Langfuse y correlación](docs/specs/spec-langfuse-trazabilidad/SPEC.md)
+para la [issue #2](https://github.com/agenxai/anita-voz/issues/2).
+Propone Langfuse local con Docker, trazas relacionadas mediante `conversation_id`
+y proyección del diálogo/tools con datos personales ocultos antes de exportar.
+Todavía no está implementado ni desplegado; el historial actual sigue en PostgreSQL.
+
 ## Organización del código
 
 ```text
