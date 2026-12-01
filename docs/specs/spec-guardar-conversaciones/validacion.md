@@ -2,8 +2,9 @@
 
 Implementación autorizada el 30 de noviembre de 2026, después de preparar la
 spec. Desarrollo delegado a GPT-6.1 Sol y pruebas independientes del agente
-principal. La evidencia usa datos ficticios; no se abrió el micrófono ni se
-escribió en Twenty.
+principal. Las pruebas automáticas usaron datos ficticios, sin dispositivos ni
+escrituras Twenty. Después el usuario autorizó una conversación humana con el
+CRM conectado; su resultado adicional se describe abajo, sin versionar el diálogo.
 
 ## Resultado comprobado
 
@@ -14,6 +15,7 @@ escribió en Twenty.
 | Consulta posterior | Nuevo proceso CLI recuperó 6 turnos y 4 tools de la conversación sintética, sin duplicación de items; cierre `closed`, captura `unknown`. |
 | Caída DB y SIGKILL | **9/9 comprobaciones**: journal durable durante caída, eventos anteriores y posteriores recuperados, propietario muerto abandonado, replay idempotente y purga sin resurrección. |
 | Desarrollo local | Compose propio, migración correcta y consultas de base vacía; volumen y credenciales locales separados de Twenty. |
+| Prueba humana posterior | **34 turnos y 343 eventos**, cuatro tools y dos respuestas interrumpidas; cierre `closed/synced`, reporte final disponible, sin pendientes ni duplicados. |
 | Revisión | Tres lentes de revisión; 19 hallazgos corregidos y comprobados mediante regresiones antes del commit. |
 
 La captura `unknown` es deliberada: el SDK 1.8.13 puede exponer un parcial ASR
@@ -26,7 +28,7 @@ cobertura acústica perfecta. Un hueco conocido se conserva como `partial`.
 |---|---|---|
 | Saludo y varios turnos | Audio sintético real y lectura desde nuevo proceso: usuario y asistente persistidos. | CAP-1, 2, 5 |
 | Transcripción tardía y finales repetidos | Eventos públicos del SDK, proyección PG por item y orden de habla; revisiones sin duplicar el turno. | CAP-2, 4 |
-| Interrupción | Contrato público con `interrupted=True` y reproducción incierta. No se probó interrupción humana por dispositivo. | CAP-2, 6 |
+| Interrupción | Contrato público con `interrupted=True` y reproducción incierta; además dos respuestas interrumpidas persistidas durante la prueba humana. | CAP-2, 6 |
 | Alta y teléfono tardío | Audio real al modelo: crear empresa/persona/oportunidad y actualizar la misma persona en CRM simulado; cuatro ejecuciones persistidas. | CAP-3 |
 | Error/cancelación/resultado incierto | Contrato de tool phases, reconciliación y pruebas de recuperación; negocio incierto no aparece como éxito. | CAP-3, 4, 6 |
 | Fallo ASR | Fixture de la superficie pública indistinguible y timeout observable; `unknown` por defecto, `partial` ante huecos conocidos. | CAP-2, 6 |
@@ -71,8 +73,12 @@ contexto y comandos; no se versionan transcripciones, WAV o claves.
 - No se probó una sala LiveKit real, SIP ni llamada telefónica. El harness de
   audio no genera un reporte JobContext; el callback y su fallback se verifican
   por tests de ensamblaje. No acreditar telefonía por estas pruebas.
-- La escucha humana de acento, naturalidad e interrupciones sigue siendo una
-  evaluación adicional. No fue necesaria para verificar esta persistencia.
+- Se realizó una conversación humana e inspección de sus transcripciones y tools.
+  La escucha de acento y naturalidad no tiene una evaluación sistemática de calidad.
+- Al colgar, la consola legacy del SDK emitió `Event loop is closed` en callbacks
+  sounddevice y dejó el proceso abierto. Se comprobó primero cierre durable con
+  reporte final y luego se terminó el proceso. Es una incidencia de liberación de
+  audio a corregir; no se perdió el historial observado.
 - No se midió carga concurrente, latencia de audio ni capacidad productiva.
   Saturación y disco se verificaron con límites/fallos inyectados.
 - Retención, acceso, aviso al interlocutor y servidor definitivos siguen pendientes

@@ -217,3 +217,26 @@ fallos ASR no son totalmente observables; hueco conocido con `partial`. El audio
 sintético no comprueba acento/naturalidad humana ni una sala/SIP real y no genera
 un reporte JobContext. El callback y su fallback se verificaron por ensamblaje.
 No se midió carga productiva. No hay memoria entre llamadas ni audio grabado.
+
+
+## Prueba humana posterior del historial · 30 de noviembre de 2026
+
+Por solicitud explícita del usuario se abrió una conversación con el micrófono
+y las bocinas del Mac y el Twenty configurado. Se verificó PostgreSQL durante la
+conversación y desde otro proceso después de colgar: **34 turnos** (16 usuario y
+18 asistente), **343 eventos**, dos respuestas interrumpidas y **cuatro tools**.
+Las acciones fueron crear empresa, crear persona rechazado por teléfono inválido,
+crear persona con teléfono válido y crear oportunidad vinculada. El intento
+rechazado conservó error y el posterior resultado exitoso quedó separado.
+
+El estado final fue `closed`, almacenamiento `synced`, reporte final disponible,
+IDs de turno sin duplicados, todos los eventos reconocidos y journal vacío. La
+captura conserva `unknown` por el límite ASR documentado. La transcripción y el
+informe de esta conversación permanecen locales, ignorados y con permisos 0600;
+no se adjuntan a GitHub nombres, teléfonos ni texto del diálogo.
+
+Al cerrar se observó una incidencia en la consola legacy del SDK 1.8.13:
+callbacks sounddevice intentaron usar el event loop cerrado y el proceso siguió
+abierto. Tras comprobar que el historial había finalizado, se terminó el proceso
+y se verificó su ausencia. Debe corregirse la liberación de audio antes de dar
+por validada la operación productiva. No se modificó el SDK ni se reinició audio.
