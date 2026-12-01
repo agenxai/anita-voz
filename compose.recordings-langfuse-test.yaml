@@ -1,0 +1,17 @@
+# Merge AFTER compose.langfuse.yaml + compose.seaweed.yaml with -p anita-recordings-spike.
+services:
+  seaweed:
+    ports: !override ["127.0.0.1:18333:8333"]
+    volumes: !override
+      - seaweed:/data
+      - ./recordings-infra/spike/s3.json:/etc/seaweed/s3.json:ro
+  minio:
+    ports: ["127.0.0.1:19000:9000"]
+  langfuse-web:
+    ports: !override ["127.0.0.1:3001:3000"]
+    environment:
+      NEXTAUTH_URL: http://localhost:3001
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://localhost:18333
+  langfuse-worker:
+    environment:
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://localhost:18333

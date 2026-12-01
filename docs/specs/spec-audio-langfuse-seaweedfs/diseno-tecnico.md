@@ -1,6 +1,23 @@
 # Diseño técnico propuesto
 
-Estado: pendiente de aprobación; no describe una implementación existente.
+Estado: implementada y validada técnicamente, incluido corte real y reinicio;
+aceptación humana posterior pendiente. El diseño original que sigue
+se conserva como contrato; estas decisiones SP-1 lo concretan:
+
+## Decisiones SP-1 implementadas
+
+- Consola --record interceptado por Anita: adaptador público acotado, sin RecorderIO
+  nativo ni reporte JSON adicional. WAV PCM 16 estéreo a 16 kHz, canal 0 usuario / canal 1 Anita.
+- Procesos terminables para escritor, validación/hash, PUT y persistencia; no threads
+  abandonados. Reintentos específicos, identidad contrastada con historial y root
+  consultada por API v2 antes de publicar. Constructor OTLP tipado separado.
+- SeaweedFS 4.56/digest fijado y Langfuse 4.90/SDK 5.2 conservados; endpoint interno
+  distinto al browser y TTL descarga 900 s comprobados. PUT 1 h es fijo en servidor.
+- API pública sin DELETE: mantenimiento quiescente con backup/preflight/identidad
+  elimina únicamente asociación observation_media propia output mediante SQL
+  parametrizado. Otras consultas RO; no elimina otras asociaciones/media/trazas
+  ni datasets. shared_retained o PATCH410/S3delete; metadata huérfana documentada.
+- Detalle operativo, límites y corte/rollback: [manual](../../grabaciones-locales.md).
 
 ## Recorrido
 

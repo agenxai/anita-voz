@@ -42,3 +42,17 @@ que toda opción exista en las versiones instaladas: SP-1 debe comprobarlo.
 Las versiones del agente y Langfuse se conservan como punto de partida. El
 release/digest SeaweedFS se fijará durante SP-1; todavía no se descargaron
 imágenes, instalaron dependencias, migraron objetos ni capturó audio en esta fase.
+
+## Contraste durante implementación
+
+- [SeaweedFS4.56 release](https://github.com/seaweedfs/seaweedfs/releases/tag/4.56):
+  release30nov2026; manifiestoDocker fijado sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d, ARM64/AMD64 comprobados.
+- [Langfuse configuración](https://langfuse.com/self-hosting/configuration):
+  contraste con fuente env.mjs/getMediaStorageClient/mediaService/media-deletion
+  tagv4.90.0: INTERNAL_ENDPOINT soportado; GET/PATCHmedios públicos, sinDELETE.
+- MCP LiveKit docs_search sobre IO/recording y SDKinstalado1.8.13 contrastados con
+  clases públicas AudioInput/AudioOutput y playback events. Cola RecorderIO no
+  acotada descarta uso nativo para este contrato; WAV aceptado y reproducido en OSS.
+- API v2observations es ruta de lectura inmediata; APIlegacytraces puede retrasarse.
+  Token @@@langfuseMedia:type=audio/wav|id=...|source=file@@@ comprobado con GET/hash
+  y reproducción navegador, sin resolvedorEnterprise ni almacenamientoAmazon.

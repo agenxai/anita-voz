@@ -1,7 +1,7 @@
 ---
 id: SPEC-audio-langfuse-seaweedfs
 date: 2026-12-01
-status: propuesta-pendiente-de-aprobacion
+status: implementada-validada-tecnicamente
 branch: feat/audio-langfuse-seaweedfs
 base: 935fb54296511644a07c2c81fa911b8e9c3f4fdf
 depends_on: https://github.com/agenxai/anita-voz/pull/4
@@ -14,28 +14,28 @@ companions:
 
 # Audio de Anita desde Langfuse con SeaweedFS local
 
-**Propuesta para aprobación antes de desarrollar.** Esta rama contiene solo la
-spec. Después de aprobarla, un subagente implementará y el agente principal
-revisará código, ejecutará pruebas independientes, verificará la UI y devolverá
-feedback hasta cumplir los criterios. La llamada humana de aceptación será al
-final, por petición del usuario.
+**Implementada y validada técnicamente.** El principal verificó la revisión
+independiente, las 171 pruebas tras R12, el corte real a SeaweedFS, la conservación
+de objetos/trazas y el reinicio. La prueba ficticia del montaje real pasó 32/32
+checks y la verificación posterior al reinicio 10/10. La UI final reprodujo el archivo completo
+tras el reinicio, silenciada y sin error; la aceptación humana continúa pendiente y
+requiere petición expresa. Operación: [manual](../../grabaciones-locales.md).
 
-## Resultado propuesto
+## Resultado implementado
 
 Hablar con Anita mediante el micrófono y las bocinas del Mac, como hasta ahora.
 Después de colgar, abrir esa conversación en Langfuse y reproducir su audio,
 junto al diálogo redactado, inputs y llamadas a herramientas ya disponibles.
-Los archivos se guardarán en **SeaweedFS autoalojado en Docker**, usado como
+Los archivos se guardan en **SeaweedFS autoalojado en Docker**, usado como
 almacenamiento de medios de Langfuse. No requiere cuenta AWS ni una suscripción
 de almacenamiento. La inferencia sigue utilizando la API OpenAI configurada.
 
 Una sala LiveKit conecta participantes mediante un servidor de medios: por
 ejemplo, Anita y un usuario desde un navegador, o una llamada telefónica que
 entra por SIP. El modo consola actual conecta directamente los dispositivos
-locales con el agente, sin ese transporte. **Esta primera entrega propone
-consola; salas, SIP y Egress quedan para la siguiente etapa.** El usuario pidió
-aclarar qué son las salas; este alcance es una propuesta, no una elección suya
-ya confirmada.
+locales con el agente, sin ese transporte. **La spec aprobada fija consola para esta primera entrega; salas, SIP y Egress
+quedan para una etapa posterior.** La aclaración de qué son las salas precedió
+a esa aprobación y no implica que se hayan conectado o validado.
 
 ## Why
 
@@ -83,11 +83,14 @@ la ejecución ni alterar los registros CRM. Las trazas anteriores sobreviven la
 migración y el reinicio. Después, el usuario prueba una llamada nueva y escucha
 el resultado en Langfuse.
 
-## Aprobación pendiente y decisiones futuras
+## Aprobación y decisiones futuras
 
-Aprobar esta spec confirma el alcance de **consola del Mac, audio original privado,
-SeaweedFS local y reproductor en Langfuse**, y habilita su implementación y pruebas
-ficticias. Todavía no se inicia micrófono ni se importan llamadas humanas.
+La aprobación confirma **consola del Mac, audio original privado, SeaweedFS local
+y reproductor en Langfuse**, e implementación/pruebas ficticias. No se ha iniciado
+micrófono ni importado llamadas humanas en esta implementación. SP-1 eligió WAV
+y adaptador público acotado porque RecorderIO nativo no cumple límites. El comando
+--record se intercepta; no se activa el grabador nativo. La excepción de purga
+SQL exacta, privada y con backup se documenta en diseño/manual y memlog.
 Si se prefiere incluir salas/Egress ahora, hay que ajustar el alcance antes de
 desarrollar. Aviso, acceso, retención y almacenamiento del despliegue productivo
 siguen pendientes; los límites locales propuestos están en el anexo.

@@ -240,3 +240,80 @@ callbacks sounddevice intentaron usar el event loop cerrado y el proceso siguió
 abierto. Tras comprobar que el historial había finalizado, se terminó el proceso
 y se verificó su ausencia. Debe corregirse la liberación de audio antes de dar
 por validada la operación productiva. No se modificó el SDK ni se reinició audio.
+
+## Audio privado y SeaweedFS · 1 de diciembre
+
+La rama `feat/audio-langfuse-seaweedfs` depende del PR #4. Operación, límites,
+recuperación, purga y corte/rollback: [manual](../docs/grabaciones-locales.md).
+Los reportes y WAV siguientes son **ficticios**, locales e ignorados; no contienen
+una llamada humana importada. Ningún test abre dispositivos ni escribe Twenty.
+
+- `recordings-spike-storage.json`: 130 objetos paginados/binarios/metadata/tags,
+  copia/hash y rollback con nuevas escrituras; firmas/CORS/Range.
+- `recordings-sigkill.json`: recuperación desde proceso nuevo, WAV parcial,
+  raíz ausente no recreada y lease liberado.
+- `recordings-purge-exclusive.json` / `recordings-purge-shared.json`: unlink propio
+  respaldado y verificado, reupload de la misma hash en otra raíz sin devolver
+  adjunto viejo; conservación de otra observación+dataset cuando hay dos refs.
+- `recordings-realtime-final.json`: 32 checks con CRM en memoria, PCM real de
+  ambos canales y saludo correlacionados 1.000, captura finalizada, entrega
+  verificada y cierre 2.711 s. CID 55ec74d5-91e4-4751-8345-07c548b60dde.
+- `recordings-suite-final.log`: 169 tests completos con PostgreSQL aislado,
+  sin skips, 25.953 s; código y schemas comerciales conservados.
+
+El principal descubrió y corrigió mediante feedback un falso verde inicial:
+canales/header no prueban señal. Los ensayos anteriores a R11 no acreditan voz.
+El harness final decodifica PCM y exige RMS/actividad, duración y correlación con
+ambos fixtures y con el saludo. No equiparar esta prueba a escucha/aceptación
+humana, captura acústica perfecta, sala/SIP o producción. El corte real y la
+aceptación humana quedan documentados aparte por el agente principal.
+
+### Revisión independiente tras R11
+
+El principal repitió el flujo con un CID propio
+`75f8e20d-a058-4fef-88e2-bcaccc7ef82c` y traza
+`08b63da2ced83ad5e398b31efb562dbb`: **32/32 checks**, PCM de 79.1608 s,
+correlación con cada fixture y saludo 1.000, cierre 2.456 s. La recuperación
+independiente offline/reintento pasó 11/11 con identidad y tiempos inalterados.
+El reproductor avanzó silenciado con `readyState=4`. La suite independiente
+pasó **169 tests sin skips en 23.989 s**. Los ensayos iniciales que solo comprobaban
+formato permanecen invalidados como evidencia de señal; R11 queda resuelto.
+
+La preparación del corte real cuenta con respaldo verificado de cinco volúmenes,
+restauración lógica PostgreSQL aislada y 78 objetos copiados con hash/metadata
+exactos, manteniendo MinIO intacto. Arranque, reinicio y prueba sintética del
+montaje final siguen bajo validación del principal. Este resumen no contiene
+voz, diálogo, datos personales, fixtures o URLs firmadas, ni acredita aceptación
+humana o corte finalizado.
+
+### Montaje real y cierre técnico después de R12
+
+El principal verificó la suite final de **171 tests, sin skips, en 26.045 s**.
+R12 añadió limpieza de ambos pipes y del descriptor Process al fallar creación
+o spawn de workers, con terminación del hijo parcialmente arrancado y error
+saneado; dos pruebas cubren seis escenarios. Captura y harness se conservaron.
+
+El corte real a SeaweedFS y el reinicio están comprobados. Respaldo privado de
+cinco volúmenes, con restauración lógica de PostgreSQL real en aislado, en
+`recordings-infra/backup/root-20261201/`. Los 78 objetos originales conservan
+hashes/metadata después de la nueva llamada y el reinicio; ahora hay 87 objetos
+en destino. Metadata de tres trazas anteriores: 30/74/36 observaciones idénticas,
+sin leer ni reexportar su diálogo humano. MinIO/volumen original conservados;
+puerto temporal cerrado, S3 anónimo 403 y CORS local correctos.
+
+La prueba ficticia del montaje real usa CID
+`85354f61-6b3e-4dbd-b854-ccf5f168046e`, traza
+`0e3f25f69731d4417c2fede2656ebc2b`, observación `6e3c2b91d7564c67`:
+**32/32 checks**, PCM 71.9907 s, correlación con ambos fixtures y saludo 1.000,
+cierre 3.055 s. `audio-final-root.json`, local e ignorado, acredita **10/10**
+verificaciones posteriores al reinicio.
+
+Operación real: UI 3000 y S3 9090, ambos en loopback. Usar siempre los dos archivos
+de entorno y `compose.seaweed.yaml`, según el [manual](../docs/grabaciones-locales.md).
+Estado implementada y validada técnicamente, incluida UI final tras reinicio.
+El principal reprodujo el archivo completo de 71.990688 s en localhost:3000,
+`readyState=4`, `ended=true`, `error=null`, `muted=true`. Screenshot privado
+ignorado `audio-final-ui-root.png`; pestaña abierta como entregable. No se afirma
+escucha humana; solo la llamada humana posterior de aceptación queda pendiente.
+No se incluyen fixtures, audio, diálogo, datos personales, claves ni URLs firmadas
+en este resumen versionado. No implica validación de sala/SIP o producción.

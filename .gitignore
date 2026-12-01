@@ -9,7 +9,7 @@ console-recordings/
 .pytest_cache/
 .ruff_cache/
 logs/
-recordings/
+/recordings/
 *.log
 verificaciones/*
 !verificaciones/README.md
@@ -18,3 +18,5 @@ history-exports/
 *.jsonl
 *.ack
 *.ack.tmp
+
+recordings-infra/

@@ -1,6 +1,10 @@
 # Plan de validación y revisión independiente
 
-Estado: pendiente; no se han ejecutado estas pruebas ni implementado grabación.
+Estado: **implementada y validada técnicamente**. SP-1, PCM real, revisión
+independiente, 171 tests tras R12, corte real, conservación de objetos/trazas y
+reinicio verificados por el principal. Evidencia privada en verificaciones/ y
+recordings-infra/backup/. UI final verificada por reproducción completa silenciada;
+aceptación humana posterior pendiente y sin micrófono iniciado por esta implementación.
 El implementador aporta evidencia y el agente principal reproduce los criterios
 esenciales con procesos/datos propios. No se acepta solo «tests verdes» ni una
 respuesta 2xx. No utilizar conversaciones humanas antiguas para la verificación.
@@ -63,3 +67,91 @@ Cerrar la entrega técnica solo al cumplir CAP-1…CAP-6 y resolver hallazgos de
 principal. Si queda pendiente la llamada humana, decirlo expresamente; no marcar
 esa aceptación como realizada. PR hacia `develop` manteniendo la dependencia
 del PR #4 visible hasta que se integre.
+
+## Ejecución implementada
+
+Ver [manual de comandos](../../grabaciones-locales.md). La implementación y la
+revisión independiente validaron PCM real, recuperación, ciclo de vida y suite
+completa. Los primeros checks de formato anteriores a R11 no acreditan señal y
+se conservan únicamente como evidencia del hallazgo corregido.
+
+### Verificación final del implementador tras R11
+
+- Suite completa: **169 tests, sin skips, 25.953 s** con PostgreSQL aislado.
+- Realtime ficticio CID `55ec74d5-91e4-4751-8345-07c548b60dde`, traza
+  `bd5a5baeab2f07101a1f21c05bb17de5`: **32/32 checks**, cuatro tools/alta y
+  actualización sobre la misma persona, diálogo/IO y grabación en la misma traza.
+- PCM decodificado: 75.87675 s; RMS usuario/Anita 3250.68/1387.76; actividad
+  24.56/18.03 s. Correlación con cada fixture y con el saludo generado: **1.000**.
+  Captura finalized/cause none, entrega verified; cierre local+telemetría 2.711 s.
+- Purga exclusiva nueva: `recordings-purge-exclusive.json` verifica asociación
+  propia ausente después de reupload idéntico en otra raíz, URL previa 404 antes
+  de reupload, tombstone y copia local ausente. Purga compartida conserva otra
+  observación y un dataset (dos referencias), elimina solo la asociación propia.
+- Lock/compilación/diff correctos; 96 archivos escaneados sin valores de
+  credenciales locales. Objetos, audios y reportes personales siguen ignorados.
+
+La primera evidencia Realtime previa a R11 no acredita señal: el principal detectó
+RMS 0 por frame_limit. Después de fragmentación, las ventanas largas fallaron por
+SyntheticInput(.02+overhead), que añadió huecos de 100 ms; ventanas cortas distribuidas
+confirmaron voz exacta y deriva monótona. Se corrigió el reloj del fixture con
+pacing absoluto, sin bajar umbrales ni relajar el contrato de captura. La evidencia
+final anterior sustituye esos ensayos fallidos, que se conservan para auditoría.
+
+### Verificación independiente del principal tras R11
+
+- Realtime ficticio CID `75f8e20d-a058-4fef-88e2-bcaccc7ef82c`, traza
+  `08b63da2ced83ad5e398b31efb562dbb`: **32/32 checks**. PCM decodificado
+  de **79.1608 s**, correlación con cada fixture y saludo **1.000**; cierre
+  **2.456 s**. R11 queda resuelto por repetición independiente, sin bajar umbrales.
+- Recuperación offline y reintento: **11/11 checks**, con identidad y tiempos de
+  observación inalterados. No repite OpenAI ni CRM.
+- Reproductor en navegador: `readyState=4`, avance efectivo con audio silenciado.
+  Acredita carga, decodificación y reproducción del navegador, sin abrir bocinas
+  ni sustituir una escucha o llamada humana.
+- Suite independiente: **169 tests, sin skips, 23.989 s**.
+
+### Cierre técnico independiente tras R12
+
+R12 cerró los pipes y el descriptor Process incluso si falla la creación o el
+arranque de los workers de filesystem/PUT; un hijo parcialmente arrancado se mata
+y recoge. Los errores de inicio se convierten en códigos saneados. Dos pruebas
+nuevas cubren constructor fallido, spawn sin PID y spawn parcial con PID en ambas
+funciones (seis escenarios). Captura, encoder y harness no cambiaron por R12.
+
+La suite completa independiente posterior pasó **171 tests, sin skips, 26.045 s**.
+Los conteos de 169 anteriores corresponden a la revisión previa a esta corrección.
+
+### Corte real y reinicio verificados por el principal
+
+- Respaldo privado en `recordings-infra/backup/root-20261201/`: **cinco volúmenes**
+  y restauración lógica de PostgreSQL real comprobada en entorno aislado.
+- Copia inicial exacta de **78 objetos**, comparando bytes por hash y metadata.
+  Después de una llamada ficticia nueva y del reinicio, los 78 originales siguen
+  intactos; el destino contiene ahora 87 objetos. El origen y volumen MinIO se
+  conservan, sin borrar ni recrear sus datos.
+- Metadata de tres trazas anteriores idéntica: **30/74/36 observaciones**. La
+  comparación no leyó ni reexportó su diálogo humano.
+- SeaweedFS opera como backend real. Puerto temporal MinIO cerrado; acceso S3
+  anónimo 403 y CORS local correctos. Operación habitual: UI 3000 y S3 9090, solo
+  loopback y con credenciales locales privadas.
+- Prueba ficticia del montaje real CID `85354f61-6b3e-4dbd-b854-ccf5f168046e`,
+  traza `0e3f25f69731d4417c2fede2656ebc2b`, observación
+  `6e3c2b91d7564c67`: **32/32 checks**, PCM de **71.9907 s**, correlación con
+  ambos fixtures y saludo **1.000**, cierre **3.055 s**.
+- Tras reinicio: **10/10 verificaciones**, evidencia privada ignorada
+  `verificaciones/audio-final-root.json`.
+
+### UI final después del reinicio
+
+El principal abrió en `http://localhost:3000` la traza
+`0e3f25f69731d4417c2fede2656ebc2b`. El reproductor cargó y terminó el archivo
+completo de **71.990688 s**: `readyState=4`, `ended=true`, `error=null`,
+`muted=true`. Captura privada ignorada: `verificaciones/audio-final-ui-root.png`.
+La pestaña queda abierta como entregable para consultar grabación, Messages e IO.
+
+La implementación y su validación técnica, incluido corte, reinicio y UI final,
+están completadas. Se verificó reproducción/decodificación del navegador con
+salida silenciada; **no se afirma escucha humana**. Solo queda pendiente la llamada
+humana de aceptación, que requiere petición expresa posterior. No se acreditan
+telefonía/SIP, producción o cobertura acústica perfecta.

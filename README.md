@@ -27,15 +27,20 @@ Integra Langfuse local con Docker, trazas relacionadas mediante `conversation_id
 y proyección del diálogo/tools con datos personales ocultos antes de exportar.
 El [montaje local y acceso](docs/langfuse-local.md) conserva el historial durable en PostgreSQL.
 
-## Audio en Langfuse · propuesta
+## Audio en Langfuse · implementado
 
-La rama `feat/audio-langfuse-seaweedfs` contiene la
+La rama `feat/audio-langfuse-seaweedfs` implementa la
 [spec de grabación y SeaweedFS](docs/specs/spec-audio-langfuse-seaweedfs/SPEC.md),
-pendiente de aprobación antes de desarrollar. Propone grabar el audio original
-de consola y reproducirlo en su traza Langfuse con almacenamiento local privado,
-conservando los objetos existentes al sustituir MinIO. Depende del
-[PR #4 de Langfuse](https://github.com/agenxai/anita-voz/pull/4).
-Todavía no implementa grabación, migración, salas ni telefonía.
+con captura original privada de consola y reproductor en la misma traza Langfuse.
+El principal verificó **171 tests**, corte real, 78 objetos originales intactos y
+reinicio; la llamada ficticia final pasó 32/32 checks. La aceptación humana sigue
+pendiente. Depende del [PR #4 de Langfuse](https://github.com/agenxai/anita-voz/pull/4).
+Salas, SIP y telefonía permanecen fuera del alcance.
+
+El montaje real utiliza UI `http://localhost:3000` y S3 privado en loopback 9090.
+La grabación se habilita explícitamente con `console --record`; después de colgar,
+`uv run python -m scripts.grabaciones procesar` publica los archivos pendientes.
+Véase el [manual de operación y recuperación](docs/grabaciones-locales.md).
 
 ## Organización del código
 
@@ -541,3 +546,13 @@ inmediata ni entrega exactamente una vez. Durante esa ventana, sumar filas puede
 duplicar temporalmente invocaciones o consumo. Anita mantiene un solo intento de
 transporte, sin reenvío automático, backfill ni nuevo outbox. Un replay manual no
 es una operación inocua para los contadores.
+
+Grabación local privada y SeaweedFS: [operación y migración](docs/grabaciones-locales.md).
+Activación explícita `console --record`; upload recuperable en proceso separado.
+La rama depende del PR #4; esta implementación no lo fusiona.
+
+Después de migrar, el arranque habitual de observabilidad utiliza ambos archivos
+de entorno y el override Seaweed: `docker compose --env-file .env.langfuse.local
+--env-file recordings-infra/seaweed.env -f compose.langfuse.yaml
+-f compose.seaweed.yaml up -d`. El compose base solo conserva la ruta de rollback
+a MinIO; no usarlo solo para operación normal tras el corte.

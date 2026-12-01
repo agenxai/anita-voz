@@ -32,6 +32,12 @@ class Settings:
     langfuse_public_key: str = field(default='', repr=False)
     langfuse_secret_key: str = field(default='', repr=False)
     langfuse_project_id: str = ''
+    recording_enabled: bool = False
+    recording_directory: str = str(PROJECT_DIR / 'recordings')
+    recording_max_seconds: float = 1800
+    recording_max_bytes: int = 100 * 1024**2
+    recording_spool_bytes: int = 1024**3
+    recording_min_free_bytes: int = 512 * 1024**2
 
 
 def get_settings() -> Settings:
@@ -52,6 +58,12 @@ def get_settings() -> Settings:
         langfuse_public_key=os.getenv('LANGFUSE_PUBLIC_KEY',''),
         langfuse_secret_key=os.getenv('LANGFUSE_SECRET_KEY',''),
         langfuse_project_id=os.getenv('LANGFUSE_PROJECT_ID',''),
+        recording_enabled=os.getenv('ANITA_RECORDING_ENABLED','false').lower() in ('true','1'),
+        recording_directory=str((PROJECT_DIR / (os.getenv('ANITA_RECORDING_DIRECTORY','').strip() or 'recordings')).absolute()),
+        recording_max_seconds=float(os.getenv('ANITA_RECORDING_MAX_SECONDS','1800')),
+        recording_max_bytes=int(os.getenv('ANITA_RECORDING_MAX_BYTES',str(100*1024**2))),
+        recording_spool_bytes=int(os.getenv('ANITA_RECORDING_SPOOL_BYTES',str(1024**3))),
+        recording_min_free_bytes=int(os.getenv('ANITA_RECORDING_MIN_FREE_BYTES',str(512*1024**2))),
     )
 
 
