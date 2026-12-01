@@ -13,3 +13,8 @@ recordings/
 *.log
 verificaciones/*
 !verificaciones/README.md
+history-data/
+history-exports/
+*.jsonl
+*.ack
+*.ack.tmp

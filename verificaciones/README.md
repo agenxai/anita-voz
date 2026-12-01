@@ -173,3 +173,70 @@ incierto se reconcilian solo cuando una lectura verifica los valores pendientes.
 La detección de coincidencias por identificadores secundarios sigue pendiente;
 las consultas actuales usan exclusivamente los primarios. No hay control de
 concurrencia distribuida ni persistencia del bloqueo tras reiniciar.
+
+## Historial persistente · 30 de noviembre de 2026
+
+Desarrollo delegado a GPT-6.1 Sol, seguido de revisión y pruebas independientes.
+Resultado final: **95 tests correctos, sin omisiones**, ejecutados con PostgreSQL
+17 en una base exclusiva de pruebas. Incluyen las regresiones del CRM y nuevos
+casos de captura pública, saneamiento, transacciones, migración, cancelación,
+snapshot concurrente, journal, exportación y purga.
+
+La prueba independiente con OpenAI Realtime y ASR reales pasó **10/10** checks.
+Usó dos WAV de voz sintética local Paulina como entrada y un sumidero silencioso
+como salida; no abrió micrófono ni bocinas. El CRM estuvo simulado en memoria,
+sin escribir Twenty. Se guardaron seis turnos y cuatro tools: crear empresa,
+persona y oportunidad, y actualizar el teléfono de la misma persona. Una nueva
+ejecución de `scripts.historial ver` recuperó texto, argumentos/resultados e IDs
+sin duplicados. Conversación: `e4bde1bb-b803-4fcd-a637-fa65d518d0fc`.
+
+```bash
+HISTORY_TEST_DATABASE_URL=postgresql://USUARIO:CLAVE@127.0.0.1:PUERTO/BASE_AISLADA uv run python -m unittest discover -s tests -v
+HISTORY_TEST_DATABASE_URL=postgresql://USUARIO:CLAVE@127.0.0.1:PUERTO/BASE_AISLADA uv run python -m scripts.probar_historial_audio --solicitud /ruta/solicitud.wav --telefono /ruta/telefono.wav --journal /ruta/pruebas/journal
+```
+
+El guion consume OpenAI y espera WAV mono PCM16 a 24 kHz. El escenario es una
+cotización de alimento para 450 gallinas de postura de Ana Prueba / PRUEBA Finca
+Voz Historial, negativa inicial a dar contacto y después número ficticio reservado
+`+12025550142`. La respuesta generativa puede variar entre ejecuciones.
+
+Otra prueba independiente detuvo solo PostgreSQL de pruebas, esperó un evento
+confirmado en el journal y terminó el escritor con SIGKILL. Al reiniciar la base,
+recuperó los turnos anteriores y posteriores a la caída, marcó propietario muerto
+como abandonado y repitió replay sin duplicar. Después de purgar y restaurar el
+journal antiguo, la conversación no reapareció: **9/9** checks correctos. No usó
+OpenAI, Twenty ni dispositivos. La prueba se coordinó fuera de la suite porque
+requiere detener el contenedor y matar un proceso aislado.
+
+Los informes locales `historial-audio-independiente.json`,
+`historial-consulta-independiente.json` y `historial-fallos-independiente.json`
+permanecen ignorados; no se suben conversaciones, WAV o credenciales a Git.
+
+Límites: SDK/plugin 1.8.13, cierre normal con `capture=unknown` porque ciertos
+fallos ASR no son totalmente observables; hueco conocido con `partial`. El audio
+sintético no comprueba acento/naturalidad humana ni una sala/SIP real y no genera
+un reporte JobContext. El callback y su fallback se verificaron por ensamblaje.
+No se midió carga productiva. No hay memoria entre llamadas ni audio grabado.
+
+
+## Prueba humana posterior del historial · 30 de noviembre de 2026
+
+Por solicitud explícita del usuario se abrió una conversación con el micrófono
+y las bocinas del Mac y el Twenty configurado. Se verificó PostgreSQL durante la
+conversación y desde otro proceso después de colgar: **34 turnos** (16 usuario y
+18 asistente), **343 eventos**, dos respuestas interrumpidas y **cuatro tools**.
+Las acciones fueron crear empresa, crear persona rechazado por teléfono inválido,
+crear persona con teléfono válido y crear oportunidad vinculada. El intento
+rechazado conservó error y el posterior resultado exitoso quedó separado.
+
+El estado final fue `closed`, almacenamiento `synced`, reporte final disponible,
+IDs de turno sin duplicados, todos los eventos reconocidos y journal vacío. La
+captura conserva `unknown` por el límite ASR documentado. La transcripción y el
+informe de esta conversación permanecen locales, ignorados y con permisos 0600;
+no se adjuntan a GitHub nombres, teléfonos ni texto del diálogo.
+
+Al cerrar se observó una incidencia en la consola legacy del SDK 1.8.13:
+callbacks sounddevice intentaron usar el event loop cerrado y el proceso siguió
+abierto. Tras comprobar que el historial había finalizado, se terminó el proceso
+y se verificó su ausencia. Debe corregirse la liberación de audio antes de dar
+por validada la operación productiva. No se modificó el SDK ni se reinició audio.

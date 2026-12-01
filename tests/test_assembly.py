@@ -64,7 +64,8 @@ class AssemblyTests(unittest.TestCase):
         self.assertEqual(options["voice"], "marin")
         self.assertEqual(options["base_url"], "https://api.openai.com/v1")
         self.assertEqual(options["tool_choice"], "auto")
-        self.assertIsNone(options["input_audio_transcription"])
+        self.assertEqual(options["input_audio_transcription"].model, "gpt-4o-transcribe")
+        self.assertEqual(options["input_audio_transcription"].language, "es")
         self.assertEqual(session.call_args.kwargs["max_tool_steps"], 8)
 
     def test_lazy_dependencies_are_scoped_to_each_agent(self):
@@ -98,7 +99,7 @@ class AssemblyTests(unittest.TestCase):
         import agent
         with patch.object(sys, "argv", ["agent.py", "console"]), patch.object(agent, "load_environment"), patch.object(agent, "validate_config"), patch.object(agent, "AgentServer") as server, patch.object(agent.agents.cli, "run_app") as run:
             agent.main()
-        server.return_value.rtc_session.assert_called_once_with(agent_name="anita-voz")
+        server.return_value.rtc_session.assert_called_once_with(agent_name="anita-voz", on_session_end=agent.on_session_end)
         callback = server.return_value.rtc_session.return_value.call_args.args[0]
         self.assertIs(callback, entrypoint)
         self.assertIs(getattr(importlib.import_module(callback.__module__), callback.__name__), callback)
@@ -139,15 +140,15 @@ class ToolAssemblyTests(unittest.IsolatedAsyncioTestCase):
                 if fail:
                     raise RuntimeError("simulated generation error")
 
-            session.start, session.generate_reply = start, greet
+            session.start, session.generate_reply, session.aclose = start, greet, AsyncMock()
             room = object()
-            with self.subTest(fail=fail), patch("anita.assistant.create_session", return_value=session):
+            with self.subTest(fail=fail), patch("anita.assistant.create_session", return_value=session), patch("anita.assistant.prepare_history", new=AsyncMock()), patch("anita.assistant.on_session_end", new=AsyncMock()):
                 if fail:
                     with self.assertRaisesRegex(RuntimeError, "simulated generation"):
-                        await entrypoint(SimpleNamespace(room=room))
+                        await entrypoint(type("Context", (), {"room":room})())
                 else:
-                    await entrypoint(SimpleNamespace(room=room))
-            self.assertEqual(events, [("audio", False), ("start",), ("greet",), ("audio", True)])
+                    await entrypoint(type("Context", (), {"room":room})())
+            self.assertEqual(events, [("audio", False), ("start",), ("greet",)] + ([] if fail else [("audio", True)]))
 
     async def test_default_tool_dependency_uses_shared_http_without_closing_it(self):
         calls = []
