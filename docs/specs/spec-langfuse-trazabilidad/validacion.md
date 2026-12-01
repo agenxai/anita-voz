@@ -1,11 +1,12 @@
 # Validación y secuencia de implementación
 
-Esta fase valida el contrato y su evidencia documental. Ninguna prueba de Langfuse,
-redactor o Docker descrita aquí se considera ejecutada por haber creado esta spec.
-Las 95 pruebas del historial y la conversación humana previa son línea base, no
-validación de la integración nueva.
+La implementación autorizada se verificó el 30 de noviembre de 2026 mediante
+revisión independiente, PostgreSQL aislado, HTTP de captura, Docker/API/UI y
+audio ficticio hacia OpenAI. Las evidencias finales se detallan al final; las
+95 pruebas anteriores del historial son línea base y la conversación humana
+previa nunca se utilizó para probar ni poblar Langfuse.
 
-## Orden de trabajo posterior
+## Secuencia aplicada
 
 1. **Spike de compatibilidad y privacidad sin datos reales.** Fijar servidor/SDK/OTel y redactor local. Con exportador en memoria/HTTP de captura, comprobar spans nativos con `record=False`, root/contexto por job, filtro de PII y formato de proyección propia. Verificar su UI después del montaje local. Medir timeouts/reintentos efectivos. Si falla una propiedad central, actualizar la spec antes de seguir.
 2. **Montaje local aislado.** Derivar Compose de la referencia documentada, fijar imágenes, revisar recursos y bindings, generar secretos locales y crear proyecto/key pair. Verificar UI/ingesta autenticadas y volumen tras reinicio. Sin tocar las bases de historial o Twenty.
@@ -13,8 +14,8 @@ validación de la integración nueva.
 4. **Referencias y operación.** Metadata del historial y consulta CLI, diagnósticos de exportación/contenido, configuración y ejemplos; documentar retención y eliminación separadas.
 5. **Verificación independiente.** Regresión de historial/CRM, dos sesiones, fallos, audio sintético Realtime con CRM simulado y lectura desde nuevo proceso. Una conversación humana solo si el usuario vuelve a solicitarla.
 
-No desplegar ni abrir micrófono por aprobar únicamente la spec. La implementación
-requiere la instrucción posterior de desarrollar, igual que en la fase de historial.
+La instrucción posterior de desarrollar autorizó el montaje local y estas
+pruebas. Se mantuvieron fuera micrófono, Twenty real, telefonía y producción.
 
 ## Matriz de aceptación
 
@@ -60,7 +61,55 @@ contenido. Los estados y pruebas no convierten una traza aceptada en completa.
 con datos personales ocultos elegidos por el usuario, correlación de todos los
 registros pertinentes, limitaciones Realtime y reglas CRM. Credenciales, destino
 productivo y políticas no definidos no se presentan como aprobados. Backend de
-redacción y timeouts quedan sujetos a spike obligatorio, sin fallback crudo.
+redacción, timeouts y límites quedaron fijados y probados, sin fallback crudo.
 
-Veredicto: propuesta coherente y lista para revisión. No certifica implementación,
-compatibilidad de dependencias, ocultación real de PII o carga productiva.
+Veredicto: las seis capacidades quedan verificadas para el alcance local y el
+corpus descrito. No certifica carga productiva, completitud acústica ni
+anonimización universal; las omisiones conservadoras de contenido son visibles.
+
+## Aceptación final independiente · 30 de noviembre de 2026
+
+| Verificación | Resultado observado |
+|---|---|
+| Regresión completa | `HISTORY_TEST_DATABASE_URL=<base aislada> uv run python -m unittest discover -s tests -v`: **127 pruebas**, sin skips, 13,238 s. Incluye CRM, journal/PG, startup/cancelación, entrypoint habilitado, contexto padre y reutilización desactivada. |
+| Revisión | Tres revisiones independientes y feedback al implementador. Se corrigieron privacidad, identidad, captura, límites, batching y brechas de pruebas; ningún hallazgo de esta entrega queda diferido. |
+| Payload completo | Span admitido y preservado; trace state, recursos, scopes, eventos, links y mensajes de error sin señuelos. Una mutación que conserva trace state hace fallar la prueba corregida. |
+| Cierre real | Cola de 4.096 spans de 33k con HTTP lento: proceso sale en menos de 5 s y realiza una sola solicitud. Redactor real estancado: deadline, kill y recolección del PID comprobados. No hilo abandonado de force_flush. |
+| Docker local | Seis servicios aislados, UI autenticada, health 4.90.0, ingestión API v2; traza conservada tras reiniciar. Borrado separado de una traza ficticia y ausencia posterior comprobados. |
+| Audio online final | Dos entradas WAV ficticias, sin dispositivos; crear empresa/persona/oportunidad y añadir teléfono sobre el mismo ID. Historial `closed/synced`, cierre de observabilidad **1,026 s**. |
+| API/PG desde nuevo proceso | **36 observaciones**, siete inferencias y cuatro tools nativas correlacionadas con cuatro copias de tipo SPAN; capture coincide con PG y raíz, sesiones distintas, señuelos personales ausentes. Diálogo copiado instantáneo y tools con tiempos observados. |
+| Consumo Realtime | En la traza online final: 38.766 tokens de entrada y 1.349 de salida observados por SDK; modalidades/caché no se suman dos veces. TTFT de primer audio disponible; costos no soportados quedan nulos. No es un total facturado ni incluye otras ejecuciones de prueba. |
+| Audio con destino caído | Mismo flujo con nuevo UUID y `127.0.0.1:9`; actualización correcta, historial `closed/synced`, degradación visible, cierre **0,725 s**. |
+| Higiene | `compileall`, `git diff --check`, comparación de contratos y escaneo de archivos versionados contra credenciales locales correctos. |
+
+Identidades finales ficticias:
+
+- Online: `d0116056-7dd6-480c-9301-72c46bc94404`; traza `5ba126db7d15dcd9c84ef70d78c607bb`.
+- Offline: `e799c4db-b039-419b-a29a-12aba7aa7002`; no se afirma ingestión.
+- Reportes locales ignorados: `verificaciones/langfuse-audio-final-online.json`,
+  `langfuse-audio-final-offline.json` y `langfuse-validacion-final.json`.
+
+El filtro oculta el campo completo ante señales de contacto/incertidumbre. En
+el audio final varios turnos quedaron omitidos y `content=partial`; se conservan
+los roles, estados, IDs, acciones y el texto que superó el filtro. La revisión
+del operador debe tener en cuenta ese límite. No se ha probado una llamada SIP,
+una sala real con reporte JobContext, una conversación humana ni carga productiva.
+El bug de consola #1 continúa separado; no se acredita resuelto por estas pruebas.
+
+## Evidencia de reingestión · implementación del 30 de noviembre de 2026
+
+Con Langfuse 4.90.0 se reenviaron deliberadamente los mismos dos spans ficticios,
+conservando sus IDs y sin llamadas OpenAI ni CRM. La lectura API v2 inicial mostró
+cuatro filas para dos IDs; el uso canónico por fila era correcto, pero sumarlas en
+ese instante duplicaba el consumo del lote. La consulta posterior de solo lectura,
+70,455 segundos después del inicio del fixture, devolvió dos filas y dos IDs
+únicos. Este montaje mostró deduplicación eventual; no se midió un plazo máximo
+ni se acredita una garantía inmediata o exactamente una vez.
+
+Evidencia local ignorada: `verificaciones/langfuse-api-independiente.json` conserva
+el estado inicial y `verificaciones/langfuse-reingestion-eventual.json` la consulta
+posterior. No contienen diálogo humano. El transporte de Anita conserva un único
+intento, sin replay automático, backfill u outbox adicional. Los IDs deterministas
+son referencias de correlación, no una garantía de idempotencia del servidor.
+Los contadores obtenidos durante la ingestión asíncrona deben interpretarse con
+esta limitación; no representan una factura de OpenAI.

@@ -1,7 +1,7 @@
 ---
 id: SPEC-langfuse-trazabilidad
 date: 2026-11-30
-status: propuesta-para-revision
+status: implementado-validado-local
 issue: https://github.com/agenxai/anita-voz/issues/2
 branch: feat/langfuse-trazabilidad
 base: aa8ceb9e8a672edc59362a73e1cbac33eb0f2149
@@ -14,9 +14,10 @@ sources: []
 
 # Langfuse y trazabilidad de Anita
 
-Contrato propuesto antes de implementar. El usuario eligió Langfuse local con
+Contrato preparado antes de implementar. El usuario eligió Langfuse local con
 Docker para desarrollo y consultar conversación/tools con datos personales
-ocultos. Esta rama contiene documentación; no despliega ni modifica el agente.
+ocultos. Posteriormente autorizó implementarlo mediante subagente y revisión
+independiente con feedback hasta cumplirlo.
 
 ## Why
 
@@ -54,7 +55,7 @@ redactada del contenido, conservando PostgreSQL como historial durable de Anita.
 - Conservar modelo/voz, ASR, prompt, ocho schemas de tools, reglas CRM, captura y recuperación del historial. La observación no añade operaciones de negocio.
 - Aplicar la política de datos del anexo antes de exportar; limitar payloads, colas y cierre. El saneamiento de secretos del historial no sustituye la ocultación de datos personales.
 - Langfuse es telemetría de entrega limitada; el historial conserva su contrato durable. Una confirmación de exportación no demuestra disponibilidad en UI ni cobertura acústica completa.
-- En esta etapa solo crear la spec. No cambiar código, SQL, dependencias o secretos, iniciar audio, consumir OpenAI/Twenty ni arrancar servicios.
+- La implementación local está autorizada: dependencias, credenciales exclusivas, Docker y pruebas ficticias Realtime con CRM simulado. No iniciar micrófono, importar conversaciones humanas previas ni escribir en Twenty real para verificar Langfuse.
 
 ## Non-goals
 
@@ -73,9 +74,9 @@ historial siguen funcionando y queda visible la pérdida de telemetría.
 
 ## Assumptions
 
-- La primera entrega sirve a desarrollo local. Se propone emitir métricas y spans durante la sesión y el texto redactado después de reconciliar el cierre, cuando se conocen las entidades del diálogo.
-- Se usará redacción local; el backend y las versiones compatibles se fijan mediante el spike exigido en validación, antes de habilitar contenido real.
-- Credenciales, proyecto Langfuse y recursos Docker se crearán al implementar; no se supone que ya existan ni se toma una política de retención como aprobada.
+- La primera entrega sirve a desarrollo local. Emite métricas y spans durante la sesión y el texto redactado después de reconciliar el cierre, cuando se conocen las entidades del diálogo.
+- La redacción local y las versiones compatibles quedaron fijadas y verificadas con fixtures; sus límites y evidencias están en los anexos.
+- Credenciales exclusivas, proyecto Langfuse y Docker están preparados localmente. La política de retención productiva sigue pendiente.
 
 ## Open Questions
 

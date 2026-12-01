@@ -8,7 +8,7 @@ llegan al modelo/CRM ni los resultados de negocio para redactar la telemetría.
 
 ## Política de campos
 
-| Dato | Historial actual | Langfuse propuesto |
+| Dato | Historial actual | Langfuse local |
 |---|---|---|
 | UUID de conversación, item/call IDs, trace/span IDs | Se conserva. | Se conserva para correlación. |
 | Tipo y UUID de registro Twenty observado | Se conserva. | Referencia opaca; sin identidad autenticada ni URL con credenciales. |
@@ -46,15 +46,18 @@ red o un LLM para descubrir entidades.
 
 ## Redactor local de contenido
 
-Propuesta que debe superar el spike:
+El spike eligió spaCy 3.8.11 con `es_core_news_sm` 3.8.0, junto con reglas
+estructurales y del español. Presidio fue un candidato; no se añadió otra capa
+de dependencias para las mismas entidades. La redacción se ejecuta en un
+subproceso terminable y no consulta servicios externos. Contrato:
 
 - Reglas estructurales por campo: nombres, apellidos, teléfono, correo, web/dirección y campos de identificación se sustituyen sin depender de NER.
 - Diccionario de entidades por conversación, obtenido del texto y de argumentos/resultados CRM tipados. Permite sustituir una identidad también en respuestas posteriores o anteriores de Anita. No guardar ese diccionario en Langfuse ni compartirlo entre llamadas.
-- Detector local en español para nombres/ubicaciones en texto libre, combinado con reglas de contactos, documentos y números dictados. Candidato: Presidio con spaCy español; la [documentación del proyecto](https://github.com/data-privacy-stack/presidio/blob/main/docs/analyzer/customizing_nlp_models.md) muestra configuración multilingüe. No está instalado ni verificado en este runtime.
+- Detector local en español para nombres/ubicaciones en texto libre, combinado con reglas de presentación/finca, contactos, documentos y números dictados. El modelo y sus dependencias quedan fijados en el proyecto; el corpus incluye identidades previas a tools y contactos repetidos.
 - Redacción sobre textos finales reconciliados al cerrar, fuera del recorrido de audio. Alias consistentes dentro de una conversación, sin intentar identificar personas entre llamadas.
 - Error, timeout, formato no admitido o entidad residual detectada: sustituir el campo por `[CONTENIDO OMITIDO]`, conservar metadatos/IDs permitidos y registrar `content_withheld` con razón segura. Nunca devolver el original como fallback.
 
-Fijar backend/versiones/modelo, límites de tamaño y timeout en el spike. Si la
+El spike fijó backend/versiones/modelo, límites de tamaño y timeout. Si la
 compatibilidad con Python 3.13/entorno declarado o las pruebas de ocultación no
 se resuelven, detener la habilitación de contenido y revisar la decisión; no
 sustituir silenciosamente el requisito por envío crudo o por una garantía falsa.

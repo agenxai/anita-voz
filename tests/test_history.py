@@ -262,6 +262,9 @@ class ReviewRegressionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(events[-1].kind,'finished')
             self.assertEqual(events[-1].payload['capture'],'partial')
             self.assertIn('drain_timeout',events[-1].payload['reasons'])
+            self.assertEqual(rec.finalized_capture,events[-1].payload)
+            copy=rec.finalized_capture;copy['reasons'].append('changed')
+            self.assertNotIn('changed',rec.finalized_capture['reasons'])
             self.assertTrue(rec._worker.done())
 
     async def test_reused_journal_preserved_without_new_write_and_lock_released(self):
@@ -388,3 +391,21 @@ class AssemblyLifecycleRegressionTests(unittest.IsolatedAsyncioTestCase):
             files=list(Path(directory).glob('*.jsonl'));self.assertEqual(len(files),1)
             journal=HistoryJournal(directory,files[0].stem);events,_=journal.read();journal.close()
             self.assertEqual(events[-1].kind,'finished');self.assertIn('drain_timeout',events[-1].payload['reasons'])
+
+
+class ObservabilityReferenceTests(unittest.TestCase):
+    def test_local_link_is_available_offline_with_explicit_unverified_state(self):
+        from scripts.historial import observability_reference
+        row={'metadata':{'observability':{'project_id':'anita-dev','trace_id':'a'*32}}}
+        settings=NS(langfuse_base_url='http://localhost:3000',langfuse_project_id='anita-dev')
+        with patch('urllib.request.urlopen',side_effect=AssertionError('No network in history query')):
+            observability_reference(row,settings)
+        ref=row['metadata']['observability']
+        self.assertEqual(ref['availability'],'unverified')
+        self.assertEqual(ref['url'],'http://localhost:3000/project/anita-dev/traces/'+'a'*32)
+        ref.update(ingestion_verified=True,verified_trace_id='a'*32)
+        observability_reference(row,settings);self.assertEqual(ref['availability'],'verified')
+        for base in ('https://public.example','http://[invalid','http://user:secret@localhost:3000','http://localhost:3000/path'):
+            other={'metadata':{'observability':{'project_id':'anita-dev','trace_id':'a'*32}}}
+            observability_reference(other,NS(langfuse_base_url=base,langfuse_project_id='anita-dev'))
+            self.assertNotIn('url',other['metadata']['observability'])

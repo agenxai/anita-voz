@@ -103,6 +103,12 @@ class HistoryPostgres:
             ON CONFLICT(conversation_id,{key}) DO UPDATE SET data={table}.data || EXCLUDED.data,
             received_seq=EXCLUDED.received_seq WHERE {table}.received_seq <= EXCLUDED.received_seq''', (cid,item_id,Jsonb(payload),seq))
 
+    async def update_observability(self, conversation_id, diagnostic):
+        # Optional metadata never changes capture/storage/lifecycle or the journal.
+        async with self.pool.connection() as conn:
+            await conn.execute("UPDATE conversations SET metadata=jsonb_set(metadata,'{observability}',%s,true) WHERE id=%s",
+                               (Jsonb(diagnostic),conversation_id))
+
     async def list(self, limit=20, offset=0):
         async with self.pool.connection() as conn:
             return await (await conn.execute('SELECT * FROM conversations ORDER BY started_at DESC,id DESC LIMIT %s OFFSET %s', (limit,offset))).fetchall()
