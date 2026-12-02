@@ -1,26 +1,34 @@
 # Langfuse local de desarrollo
 
-El montaje usa Langfuse **4.90.0** y seis servicios: web, worker, PostgreSQL,
-ClickHouse, Redis y MinIO. Todas las imágenes están fijadas por digest para
-ARM64/AMD64. Se deriva del [Compose oficial](https://github.com/langfuse/langfuse/blob/b8bacc5be6d5081f944422e2a8bcd6ce20b2037c/docker-compose.yml).
+El montaje usa Langfuse **4.90.0** con web, worker, PostgreSQL, ClickHouse,
+Redis y **SeaweedFS** como backend S3 después del corte verificado del 1 de
+diciembre. El volumen MinIO original se conserva para rollback. Las imágenes
+están fijadas por digest para ARM64/AMD64. La base deriva del
+[Compose oficial](https://github.com/langfuse/langfuse/blob/b8bacc5be6d5081f944422e2a8bcd6ce20b2037c/docker-compose.yml).
 Se omite AI Gateway porque Anita mantiene inferencia directa con OpenAI.
 No se usa como proxy ni se copian claves OpenAI/Twenty a los contenedores.
 
-Solo web/ingestión publica `127.0.0.1:3000`. Los almacenes permanecen en la red
-de Compose, en volúmenes exclusivos del proyecto `anita-langfuse`. No comparten
-usuarios, claves, bases ni volúmenes con el historial de Anita. La UI requiere
-autenticación; las altas públicas están deshabilitadas. Telemetría de producto
-Langfuse e in-app agent están desactivados.
+Solo web/ingestión `127.0.0.1:3000` y S3 `127.0.0.1:9090` publican puertos;
+los demás almacenes permanecen en la red Compose y volúmenes exclusivos de
+`anita-langfuse`. No comparten usuarios, claves, bases o volúmenes con historial.
+UI autenticada, altas públicas deshabilitadas y bucket privado firmado.
+Telemetría de producto Langfuse e in-app agent están desactivados.
+
+Operación detallada, captura privada y rollback:
+[manual de grabaciones y SeaweedFS](grabaciones-locales.md).
 
 ## Preparar e iniciar
 
-Desde la raíz del agente, con Docker Desktop activo:
+Desde la raíz del agente, con Docker Desktop activo y montaje ya migrado. Usar
+siempre ambos archivos de entorno y el override Seaweed; el compose base solo
+vuelve a MinIO y se conserva para rollback. Para una instalación nueva, seguir
+primero la preparación ordenada del [manual](grabaciones-locales.md).
 
 ```sh
 uv run python -m scripts.langfuse_local init
-docker compose --env-file .env.langfuse.local -f compose.langfuse.yaml config --quiet
-docker compose --env-file .env.langfuse.local -f compose.langfuse.yaml up -d
-docker compose --env-file .env.langfuse.local -f compose.langfuse.yaml ps
+docker compose --env-file .env.langfuse.local --env-file recordings-infra/seaweed.env -f compose.langfuse.yaml -f compose.seaweed.yaml config --quiet
+docker compose --env-file .env.langfuse.local --env-file recordings-infra/seaweed.env -f compose.langfuse.yaml -f compose.seaweed.yaml up -d
+docker compose --env-file .env.langfuse.local --env-file recordings-infra/seaweed.env -f compose.langfuse.yaml -f compose.seaweed.yaml ps
 ```
 
 `init` crea `.env.langfuse.local` con permisos 0600, contraseñas aleatorias y un
@@ -61,9 +69,9 @@ por quien tenga acceso a Twenty. No comparta enlaces públicos de las trazas.
 ## Reiniciar y detener
 
 ```sh
-docker compose --env-file .env.langfuse.local -f compose.langfuse.yaml restart
-docker compose --env-file .env.langfuse.local -f compose.langfuse.yaml stop
-docker compose --env-file .env.langfuse.local -f compose.langfuse.yaml up -d
+docker compose --env-file .env.langfuse.local --env-file recordings-infra/seaweed.env -f compose.langfuse.yaml -f compose.seaweed.yaml restart
+docker compose --env-file .env.langfuse.local --env-file recordings-infra/seaweed.env -f compose.langfuse.yaml -f compose.seaweed.yaml stop
+docker compose --env-file .env.langfuse.local --env-file recordings-infra/seaweed.env -f compose.langfuse.yaml -f compose.seaweed.yaml up -d
 ```
 
 Los datos persisten al reiniciar o detener. Conserve también el archivo privado:

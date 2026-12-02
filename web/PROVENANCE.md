@@ -1,0 +1,3 @@
+# Procedencia
+
+Adaptación de [livekit-examples/agent-starter-react](https://github.com/livekit-examples/agent-starter-react), revisión exacta `a9b1d2a6e47a3c1caf179b27da40bbffc4ef83bb` (MIT, `LICENSE`). Se conservan los componentes de sesión, visualizador, botones y estilos oficiales utilizados. El lock deriva del original y añade Playwright `1.62.1` como dependencia de desarrollo para el harness de navegador; Node 24 y pnpm 9.15.9 siguen fijados. La aplicación y las rutas se adaptaron para el laboratorio local de Anita, sin token server Cloud, fallback de demostración, debug global ni fuentes remotas.
