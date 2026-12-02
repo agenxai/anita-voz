@@ -28,11 +28,32 @@ def warnings(row, directory):
     return result
 
 
+def observability_reference(row, settings):
+    from urllib.parse import urlparse, quote
+    reference=row.get('metadata',{}).get('observability',{})
+    if not reference: return row
+    try:
+        parsed=urlparse(getattr(settings,'langfuse_base_url',''))
+        if parsed.path not in ('','/') or (parsed.port is not None and not 1<=parsed.port<=65535):return row
+    except (ValueError,TypeError):return row
+    trace_id=reference.get('trace_id','')
+    project=reference.get('project_id','')
+    import re
+    if (parsed.scheme=='http' and parsed.hostname in ('localhost','127.0.0.1') and
+        not parsed.username and not parsed.password and not parsed.query and not parsed.fragment and
+        project and project==getattr(settings,'langfuse_project_id','') and re.fullmatch(r'[A-Za-z0-9_-]{1,100}',project) and
+        re.fullmatch(r'[0-9a-f]{32}',trace_id)):
+        # URL route verified against local Langfuse4.90.0; availability still unverified per session.
+        reference['url']=settings.langfuse_base_url.rstrip('/')+'/project/'+quote(project,safe='')+'/traces/'+trace_id
+        reference['availability']='verified' if reference.get('ingestion_verified') is True and reference.get('verified_trace_id')==trace_id else 'unverified'
+    return row
+
+
 def markdown(row):
     lines = [f"# Conversación {row['id']}", '', f"Inicio: {row['started_at']}",
              f"Estado: {row['lifecycle']} · Captura: {row['capture']} · Almacenamiento: {row['storage']}", '']
     lines += [f'- Advertencia: {w}' for w in row.get('warnings',[])]
-    lines += ['', '## Diálogo', '']
+    lines += ['', '## Observabilidad', '', '```json',json.dumps(row.get('metadata',{}).get('observability',{}),ensure_ascii=False,indent=2),'```', '', '## Diálogo', '']
     for turn in row['turns']:
         p=turn['data']
         lines += [f"**{p.get('role')}** (item {turn['source_item_id']}; orden de recepción {turn['received_seq']}):", p.get('text',''),
@@ -89,7 +110,7 @@ async def run(args):
                     journal.compact()
                 finally:
                     journal.close()
-            return {'purged':ids,'external_exports_and_backups':'retención independiente'}
+            return {'purged':ids,'external_exports_and_backups':'retención independiente; purga PostgreSQL no borra Langfuse'}
         if args.command=='listar':
             if not 1<=args.limite<=100 or args.offset<0:
                 raise ValueError('invalid_pagination')
@@ -108,6 +129,7 @@ async def run(args):
         if not row:
             raise ValueError('conversation_not_found')
         row['warnings']=warnings(row,settings.history_directory)
+        observability_reference(row,settings)
         if args.command=='exportar':
             content=markdown(row) if args.formato=='markdown' else json.dumps(row,ensure_ascii=False,indent=2,default=str)
             # Exclusive create prevents overwriting unrelated files; owner-only data.

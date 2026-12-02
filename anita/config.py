@@ -27,6 +27,11 @@ class Settings:
     history_queue_limit: int = 1000
     history_max_bytes: int = 100 * 1024 * 1024
     history_drain_timeout: float = 10.0
+    observability_enabled: bool = False
+    langfuse_base_url: str = 'http://127.0.0.1:3000'
+    langfuse_public_key: str = field(default='', repr=False)
+    langfuse_secret_key: str = field(default='', repr=False)
+    langfuse_project_id: str = ''
 
 
 def get_settings() -> Settings:
@@ -42,6 +47,11 @@ def get_settings() -> Settings:
         history_queue_limit=int(os.getenv("HISTORY_QUEUE_LIMIT", "1000")),
         history_max_bytes=int(os.getenv("HISTORY_MAX_BYTES", str(100*1024*1024))),
         history_drain_timeout=float(os.getenv("HISTORY_DRAIN_TIMEOUT", "10")),
+        observability_enabled=os.getenv('ANITA_OBSERVABILITY_ENABLED','false').lower() in ('true','1'),
+        langfuse_base_url=os.getenv('LANGFUSE_BASE_URL','http://127.0.0.1:3000'),
+        langfuse_public_key=os.getenv('LANGFUSE_PUBLIC_KEY',''),
+        langfuse_secret_key=os.getenv('LANGFUSE_SECRET_KEY',''),
+        langfuse_project_id=os.getenv('LANGFUSE_PROJECT_ID',''),
     )
 
 

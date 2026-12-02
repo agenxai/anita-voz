@@ -219,5 +219,77 @@ class ToolAssemblyTests(unittest.IsolatedAsyncioTestCase):
         })
 
 
+
+class EnabledObservabilityAssemblyTests(unittest.IsolatedAsyncioTestCase):
+    async def test_real_entrypoint_prepares_correlated_native_and_typed_capture(self):
+        from dataclasses import replace
+        from livekit import rtc
+        from livekit.agents.llm import ChatContext
+        from livekit.agents.telemetry import tracer,set_tracer_provider
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.resources import Resource
+        from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+        from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
+        from anita.integrations.langfuse import BoundedHTTPExporter
+        from anita.observability.runtime import CorrelationProcessor,CURRENT
+        from anita.assistant import _histories,on_session_end
+        payloads=[];exporter=BoundedHTTPExporter('http://localhost','pk','sk',sender=payloads.append)
+        provider=TracerProvider(resource=Resource({}));provider.add_span_processor(CorrelationProcessor())
+        provider.add_span_processor(SimpleSpanProcessor(exporter))
+        runtime=SimpleNamespace(provider=provider,exporter=exporter,tracer=provider.get_tracer('anita.observability'),active_projections=0,max_projections=2)
+        class Repo:
+            def __init__(self):self.events=[]
+            async def open(self):pass
+            async def initialize(self):pass
+            async def close(self):pass
+            async def apply(self,event):self.events.append(event)
+            async def update_observability(self,cid,diagnostic):self.diagnostic=dict(diagnostic)
+        repo=Repo()
+        class Session(rtc.EventEmitter):
+            def __init__(self):
+                super().__init__();self.input=SimpleNamespace(set_audio_enabled=lambda value:None);self.history=ChatContext()
+            async def start(self,agent,room,record):
+                self.asserted_record=record
+                agent._crm=SimpleNamespace(search_companies=AsyncMock(return_value={'coincidencias':[]}))
+                with tracer.start_as_current_span('agent_session'):
+                    with tracer.start_as_current_span('function_tool'):
+                        await tool(agent,'buscar_empresa')(context=SimpleNamespace(function_call=SimpleNamespace(call_id='call_entrypoint')),nombre='ficticia')
+            async def generate_reply(self,**kwargs):
+                with tracer.start_as_current_span('realtime_inference'):pass
+            async def aclose(self):pass
+        class Context:
+            room=SimpleNamespace(name='fixture',remote_participants={})
+            def make_session_report(self):raise RuntimeError('fixture_no_report')
+        session=Session();ctx=Context()
+        with tempfile.TemporaryDirectory() as directory:
+            settings=replace(get_settings(),history_database_url='fixture',history_directory=directory,observability_enabled=True)
+            set_tracer_provider(provider,allow_pii=False)
+            try:
+                with patch('anita.assistant.create_session',return_value=session),patch('anita.assistant.get_settings',return_value=settings),patch('anita.integrations.history_postgres.HistoryPostgres',return_value=repo),patch('anita.observability.runtime.get_runtime',return_value=(runtime,None)):
+                    await entrypoint(ctx)
+                    _,recorder,capture,_=_histories[ctx];observation=capture.observation
+                    self.assertIn('call_entrypoint',observation.tools)
+                    self.assertFalse(session.asserted_record);self.assertIsNone(CURRENT.get())
+                    # Recorder loss not reflected in SessionCapture.gaps must reach trace metadata.
+                    recorder.emit('state',{'note':'x'*32001})
+                    await on_session_end(ctx)
+                    self.assertEqual(repo.diagnostic['capture'],recorder.finalized_capture['capture'])
+                    self.assertIn('text_truncated',repo.diagnostic['capture_reasons'])
+                    self.assertEqual(recorder.finalized_capture['capture'],'partial')
+                spans=[span for body in payloads for resource in ExportTraceServiceRequest.FromString(body).resource_spans for scope in resource.scope_spans for span in scope.spans]
+                native=[s for s in spans if s.name in ('agent_session','function_tool','realtime_inference')]
+                self.assertEqual(len(native),3)
+                for span in native:
+                    attrs={a.key:a.value.string_value for a in span.attributes}
+                    self.assertEqual(attrs['anita.conversation_id'],recorder.conversation_id)
+                    self.assertEqual(span.trace_id,observation.root.get_span_context().trace_id.to_bytes(16,'big'))
+                root=next(s for s in spans if s.name=='anita.conversation')
+                attrs={a.key:a.value.string_value for a in root.attributes}
+                self.assertEqual(attrs['anita.capture'],'partial')
+                self.assertEqual(attrs['langfuse.trace.metadata.capture'],'partial')
+            finally:
+                set_tracer_provider(TracerProvider(),allow_pii=False);provider.shutdown()
+
+
 if __name__ == "__main__":
     unittest.main()

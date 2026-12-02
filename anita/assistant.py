@@ -64,6 +64,8 @@ async def prepare_history(ctx,session):
         raise RuntimeError('history_database_url_missing')
     repository=HistoryPostgres(settings.history_database_url)
     recorder=None
+    observation=None
+    capture=None
     try:
         try:
             await repository.open()
@@ -75,12 +77,15 @@ async def prepare_history(ctx,session):
             queue_limit=settings.history_queue_limit,max_bytes=settings.history_max_bytes,
             drain_timeout=settings.history_drain_timeout,
             on_failure=lambda: asyncio.create_task(session.aclose()))
+        from anita.observability.runtime import ConversationObservation
+        observation=ConversationObservation(recorder.conversation_id,settings)
         await recorder.start({'channel':'console' if 'console' in sys.argv else 'livekit_room',
             'room':getattr(ctx.room,'name',None),'model':settings.openai_model,
             'voice':settings.openai_voice,'sdk_version':importlib.metadata.version('livekit-agents'),
             'prompt_sha256':hashlib.sha256(INSTRUCTIONS.encode()).hexdigest(),
-            'code_revision':os.getenv('ANITA_CODE_REVISION','').strip() or 'unknown'})
-        capture=SessionCapture(recorder)
+            'code_revision':os.getenv('ANITA_CODE_REVISION','').strip() or 'unknown',
+            'observability':dict(observation.diagnostic)})
+        capture=SessionCapture(recorder,observation)
         capture.attach(session)
         _histories[ctx]=(session,recorder,capture,repository)
         return recorder
@@ -89,7 +94,12 @@ async def prepare_history(ctx,session):
             if recorder and recorder.journal and not recorder.journal.file.closed:
                 await recorder.close(reason='history_preparation_failed',gaps={'history_preparation_failed'})
         finally:
-            await repository.close()
+            try:
+                if capture: capture.detach()
+                if observation:
+                    if recorder: observation.set_capture(recorder.finalized_capture)
+                    await observation.close(repository)
+            finally: await repository.close()
         raise
 
 
@@ -117,14 +127,25 @@ async def on_session_end(ctx: JobContext) -> None:
         try:
             await recorder.close(reason=capture.reason,gaps=capture.gaps,report_available=report_available)
         finally:
-            await repository.close()
+            try:
+                capture.detach()
+                if capture.observation:
+                    capture.observation.set_capture(recorder.finalized_capture)
+                    await capture.observation.close(repository)
+            finally:
+                await repository.close()
 
 
 async def entrypoint(ctx: JobContext) -> None:
     session=create_session()
     stage='history_preparation_failed'
+    observation=None
+    tokens=None
     try:
         await prepare_history(ctx,session)
+        state=_histories.get(ctx)
+        observation=state[2].observation if state else None
+        if observation: tokens=observation.activate()
         session.input.set_audio_enabled(False)
         stage='session_startup_failed'
         await session.start(agent=Anita(),room=ctx.room,record=False)
@@ -143,3 +164,6 @@ async def entrypoint(ctx: JobContext) -> None:
                 state[2].reason=stage
             await on_session_end(ctx)
         raise
+    finally:
+        if observation and tokens:
+            observation.deactivate(tokens)

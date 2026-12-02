@@ -53,6 +53,7 @@ class HistoryRecorder:
         self._heartbeat = None
         self._seen = set()
         self._close_task = None
+        self._final_capture = None
         self.capture_reasons = set()
         self._retry_at = 0.0
         self._backoff = 1.0
@@ -184,14 +185,22 @@ class HistoryRecorder:
                 pass
             raise
 
+    @property
+    def finalized_capture(self):
+        # Exact effective final payload, including a drain-timeout replacement.
+        from copy import deepcopy
+        return deepcopy(self._final_capture)
+
     def _final_event(self, reason, gaps, report_available):
         reasons=set(gaps) | self.capture_reasons | {ASR_LIMIT}
         if self.failed: reasons.add('storage_capture_failed')
         self.seq+=1
-        return HistoryEvent.create(self.conversation_id,self.seq,'finished',{
+        event=HistoryEvent.create(self.conversation_id,self.seq,'finished',{
             'reason':reason,'lifecycle':'failed' if self.failed or 'drain_timeout' in reasons else 'closed',
             'capture':'partial' if reasons-{ASR_LIMIT} else 'unknown',
             'reasons':sorted(reasons),'report_available':report_available})
+        self._final_capture=event.payload
+        return event
 
     async def _finish(self, reason, gaps, report_available):
         timed_out=False

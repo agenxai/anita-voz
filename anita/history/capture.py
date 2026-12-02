@@ -3,9 +3,11 @@ from anita.history.models import json_value, revision_key
 
 
 class SessionCapture:
-    def __init__(self, recorder):
+    def __init__(self, recorder, observation=None):
         self.recorder = recorder
+        self.observation = observation
         self.session = None
+        self._listeners=[]
         self.gaps = set()
         self.reason = 'session_ended'
 
@@ -20,9 +22,21 @@ class SessionCapture:
                 ('user_transcription_timeout', self.on_timeout),
                 ('error', self.on_error), ('close', self.on_close)]:
             session.on(name, callback)
+            self._listeners.append((name,callback))
+
+    def detach(self):
+        if self.session:
+            for name,callback in self._listeners:
+                try: self.session.off(name,callback)
+                except Exception: pass
+        self._listeners.clear()
+        self.session=None
 
     def emit(self, kind, payload, prefix=None):
         self.recorder.emit(kind, payload, revision_key(prefix, payload) if prefix else None)
+        if self.observation:
+            try: self.observation.capture(kind,payload)
+            except Exception: pass
 
     def item(self, item):
         if getattr(item, 'type', None) != 'message' or item.role not in ('user','assistant'):
@@ -35,6 +49,9 @@ class SessionCapture:
              'stopped_speaking_at':item.metrics.get('stopped_speaking_at'),
              'playback':'uncertain' if item.role=='assistant' else 'not_applicable'}
         self.emit('turn',p,f'turn:{item.id}')
+        if self.observation:
+            try: self.observation.message_requests(item.id,item.metrics.get('provider_request_ids',[]))
+            except Exception: pass
 
     def on_item(self, event):
         self.item(event.item)
