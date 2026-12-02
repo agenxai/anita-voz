@@ -87,4 +87,3 @@ normal, y puede iniciar otra llamada con el servicio todavía disponible.
 - Assumption: A1 — laboratorio en este Mac, un operador local autenticado, UI propuesta en localhost:3002; agente/publicador Python en host y transporte Docker. La red y los puertos se verificarán en el spike.
 - Assumption: A2 — backend Next.js propietario de sala/dispatch/token y control durable en esquema propio del PostgreSQL de historial; call_id se mapea al conversation_id generado por HistoryRecorder, sin sustituirlo desde el navegador.
 - Assumption: A3 — presupuestos de ingeniería iniciales: micrófono liberado ≤2 s, cierre de sesión ≤30 s, ausencia de participante 45 s, límite primero de 30 min/100 MiB WAV y entrega ≤120 s en fixture de 90 s con servicios sanos. Son propuestas por medir, no SLA acreditado.
-

@@ -2,9 +2,10 @@
 
 Implementación del 1 de diciembre de 2026; las ejecuciones finales cruzan a
 2 de diciembre UTC. Evidencia completa privada e ignorada en `verificaciones/`
-y `livekit-infra/spike/`. Ninguna prueba nueva usó micrófono/bocinas humanos ni
-Twenty real. OpenAI Realtime/ASR sí fue real; el CRM de las llamadas ficticias vive
-en memoria dentro de cada job **PROCESS**. No es aceptación humana o productiva.
+y `livekit-infra/spike/`. Las pruebas automáticas descritas no usaron
+micrófono/bocinas humanos ni Twenty real. OpenAI Realtime/ASR sí fue real; el CRM
+de las llamadas ficticias vive en memoria dentro de cada job **PROCESS**. La
+prueba humana posterior se registra al final; no es aceptación productiva.
 
 **Real** identifica efectos sobre el montaje local; **simulado** identifica
 adaptadores/tiempo de prueba. **Parcial** conserva casos no ejecutados de un V
@@ -32,7 +33,7 @@ permanece como contrato, sin reemplazar sus escenarios por los tests.
 | V-17 | Real Server principal: JWT scopedmicrophone, DeleteRoom y mismo JWT aún vigente rechazado404 sin autocreate. `salas-jwt-principal.json`. Autenticación/origin/CSRF/owner y API real compilada en7tests web. | No servicio público. |
 | V-18 | PG/web: señuelo firmado EgressInfo no se persiste; payload/logging crudo desactivados en nuevosServer/Egress. Langfuse comercial con inputs/outputs redactados comprobados API/UI. CredencialesEgress→bucketLangfuse403 y anónimoEgress403. | No garantía universal de anonimización de texto; audio privado conserva voz. |
 | V-19 | Real: purga v2 durante tonos activos en dos salas propias: objeto primario y backup nativo16014B+EG.json retirados tras terminal; tombstone, temporales administrados canarios y freshPublisher sin resurrección.22 objetos previos y dos manifiestos v1 con asociaciones compartidas reales (other_refs2) intactos, API/hash/catálogo verificados. `salas-purga-v2-real.json`, contraste `salas-purga-principal.json`, script `probar_salas_purga.py`. Carreras purge/start y upload con PG/fakes complementan. | Temporales locales fueron canarios administrados; los originales primario/backup y destinos sí fueron reales. No se purgaron referencias compartidas ajenas. |
-| V-20 | Suite completa con PG aislado sin skips, manifiestosv1/CLI preservados, comercial PROCESS con alta+actualización real del modelo y CRM memoria. Manual de operación/rollback y envexample sin secretos. | Aceptación humana posterior (Hablar/escucha/Colgar/audio automático/segunda llamada) pendiente. |
+| V-20 | Suite completa con PG aislado sin skips, manifiestosv1/CLI preservados, comercial PROCESS con alta+actualización real del modelo y CRM memoria. Manual de operación/rollback y envexample sin secretos. Prueba humana del flujo normal confirmada el 2 de diciembre; estados técnicos contrastados abajo. | Falta confirmación explícita de escucha de ambos lados de la grabación. Sin aceptación productiva. |
 
 La publicación conserva una identidad lógica por grabación. APIv2 puede mostrar
 versiones físicas duplicadas transitorias del mismo observation_id; el contraste
@@ -65,8 +66,8 @@ simulados y archivos/Processor reales; no acreditan una caída física de PG.
 
 El principal ejecutó **218 tests Python, sin skips, en27.165s** y **7 tests web,
 sin skips, en3.486s**. Install frozen, build, lint, lock y compileall correctos.
-Evidencia privada: `salas-suite-principal-post-review.log`. La aceptación humana
-continúa pendiente; estos resultados no la sustituyen.
+Evidencia privada: `salas-suite-principal-post-review.log`. Al cerrar esa revisión
+la aceptación humana seguía pendiente; esos resultados no la sustituyen.
 
 Último E2E posterior a los parches: Realtime/RoomIO y destinos reales, CRM en
 memoria, historial exclusivo de pruebas. Audio52.4605s, cuatro turnos y tres
@@ -74,3 +75,21 @@ tools; closed/synced y entrega verificada en14.075s. Principal contrastó format
 hashes original/WAV, media_id y mismo parentSPAN por API. No publicación manual
 ni reparación. Spike de transporte repetido correctamente; procesos de fixture
 terminados. Evidencia privada `salas-principal-post-review.json`.
+
+## Prueba humana del 2 de diciembre de 2026
+
+El usuario confirmó que realizó una llamada completa y que, al colgar, todo
+apareció en Langfuse. El principal consultó únicamente los IDs y estados técnicos
+de la última llamada de desarrollo: `state=closed`, `capture=finalized`,
+`delivery=verified`, sin causa de fallo. El manifiesto coincide con la conversación
+y traza del control; duración 125.920375 s, entrega en un intento y sin error.
+No se ejecutó publicación manual, reparación ni reinicio de servicios en esta
+verificación. Evidencia privada sin diálogo ni argumentos:
+`verificaciones/salas-humana-20261202.json`.
+
+Esto confirma el recorrido humano normal de conversación, colgado y publicación
+automática observado por el usuario, junto con los estados técnicos del sistema.
+No se ha registrado una confirmación explícita de escucha de ambos canales del
+adjunto. Tampoco explica ni reclasifica una grabación anterior marcada parcial;
+esta llamada nueva sí tiene captura finalizada. Los límites de la matriz y la
+telefonía pendiente se conservan. Los servicios siguen disponibles para el usuario.

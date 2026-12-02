@@ -69,7 +69,8 @@ Rutas siguientes relativas al workspace padre; prefijo del producto `sesion2-age
 - [x] `tests/`, `web/` pruebas, `scripts/probar_salas*.py` — cubrir matriz y todos V-01–V-20 con fixtures propios; fallos, privacidad, reinicios, llamadas consecutivas y aislamiento sin Twenty real.
 - [x] `docs/salas-web.md`, `README.md`, `.env.example`, `verificaciones/README.md` — arranque/paro, credenciales privadas, pendientes, cuotas, recuperación, purga y rollback; evidencia saneada y límites honestos.
 
-- [ ] Aceptación humana posterior: hablar desde la web, colgar, escuchar ambos lados en Langfuse y realizar otra llamada. Requiere petición expresa del usuario; no la sustituyen los fixtures.
+- [x] Prueba humana del flujo normal: el 2 de diciembre el usuario confirmó otra llamada completa desde la web, colgado y contenido disponible en Langfuse. El principal verificó closed/finalized/verified y entrega en un intento sin publicación manual. Evidencia y límites en `docs/salas-web-validacion.md`.
+- [ ] Completar aceptación de escucha: confirmación explícita de ambos lados de la grabación en Langfuse. No se infiere de los estados técnicos ni del reporte de disponibilidad del contenido.
 
 **Acceptance Criteria:**
 - Given servicios locales sanos, when fixture ficticio≤90 s conversa por navegador y cuelga, then tracks paran≤2 s, sesión≤30 s y audio verified≤120 s en misma traza con diálogo/IO/tools, saludo y roles comprobados.

@@ -30,4 +30,3 @@ No modifica retrospectivamente lo que esa entrega implementó y validó.
 BMAD 7.1 fue sincronizado a petición del usuario antes de redactar esta spec.
 Los cambios del harness pertenecen al workspace padre; no son componentes del
 agente de voz ni un despliegue del producto.
-

@@ -46,4 +46,3 @@ no extiende esa compatibilidad a otros hosts ni a producción. No incluye teléf
 La autorización posterior habilitó el desarrollo con el subagente acordado y
 feedback independiente del principal. La revisión formal precede a la aceptación
 humana solicitada expresamente; las pruebas sintéticas no la sustituyen.
-

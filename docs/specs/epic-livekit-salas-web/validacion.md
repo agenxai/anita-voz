@@ -75,4 +75,3 @@ El caso normal se acepta solo sin reparar archivo, ejecutar publicador manual,
 reiniciar servicios o modificar trazas a mano. Recuperación de fallos se acredita
 por separado. No cerrar aceptación hasta revisar la evidencia del principal y
 la prueba humana que corresponda, ni presentar esta spec como código funcionando.
-

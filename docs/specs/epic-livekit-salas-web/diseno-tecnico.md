@@ -274,4 +274,3 @@ El spike prueba red Mac, readiness sin hablar primero, saludo completo, canales,
 StopEgress/objeto final, medio reproducible y consumo de recursos. Si obliga a
 cambiar contrato, versiones Python, canales o alcance, registrar ADR y actualizar
 spec antes de extender. No declarar estos candidatos ya desplegados.
-
