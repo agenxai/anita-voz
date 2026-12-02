@@ -53,9 +53,10 @@ def create_session() -> AgentSession:
 
 
 _histories = WeakKeyDictionary()
+_recordings = WeakKeyDictionary()
 
 
-async def prepare_history(ctx,session):
+async def prepare_history(ctx,session,*,recording_source=None):
     from anita.history.capture import SessionCapture
     from anita.integrations.history_postgres import HistoryPostgres,HistoryMigrationError,connectivity_error
     from anita.services.history import HistoryRecorder
@@ -79,18 +80,33 @@ async def prepare_history(ctx,session):
             on_failure=lambda: asyncio.create_task(session.aclose()))
         from anita.observability.runtime import ConversationObservation
         observation=ConversationObservation(recorder.conversation_id,settings)
+        recording_metadata={}
+        if settings.recording_enabled:
+            if ('console' not in sys.argv and recording_source!='synthetic') or not observation.root:
+                raise RuntimeError('recording_requires_console_history_and_trace')
+            from anita.recordings.capture import RecordingCapture
+            identity=observation.root.get_span_context()
+            recording=RecordingCapture(settings.recording_directory,recorder.conversation_id,
+                format(identity.trace_id,'032x'),format(identity.span_id,'016x'),
+                source=recording_source or 'console',
+                max_duration=settings.recording_max_seconds,max_bytes=settings.recording_max_bytes,
+                max_spool=settings.recording_spool_bytes,min_free=settings.recording_min_free_bytes)
+            _recordings[ctx]=recording
+            recording_metadata={'recording':recording.reference}
         await recorder.start({'channel':'console' if 'console' in sys.argv else 'livekit_room',
             'room':getattr(ctx.room,'name',None),'model':settings.openai_model,
             'voice':settings.openai_voice,'sdk_version':importlib.metadata.version('livekit-agents'),
             'prompt_sha256':hashlib.sha256(INSTRUCTIONS.encode()).hexdigest(),
             'code_revision':os.getenv('ANITA_CODE_REVISION','').strip() or 'unknown',
-            'observability':dict(observation.diagnostic)})
+            'observability':dict(observation.diagnostic),**recording_metadata})
         capture=SessionCapture(recorder,observation)
         capture.attach(session)
         _histories[ctx]=(session,recorder,capture,repository)
         return recorder
     except BaseException:
         try:
+            recording=_recordings.pop(ctx,None)
+            if recording: await recording.close(normal=False)
             if recorder and recorder.journal and not recorder.journal.file.closed:
                 await recorder.close(reason='history_preparation_failed',gaps={'history_preparation_failed'})
         finally:
@@ -125,6 +141,14 @@ async def on_session_end(ctx: JobContext) -> None:
                 capture.gaps.add('final_reconciliation_failed')
     finally:
         try:
+            recording=_recordings.pop(ctx,None)
+            if recording:
+                try:
+                    result=await recording.close(normal=report_available)
+                    recorder.emit('recording',{'recording_id':result.recording_id,'capture':result.capture,
+                        'delivery':result.delivery,'cause':result.cause,'duration':result.duration,'size':result.size})
+                except Exception:
+                    recorder.emit('recording',{'capture':'unknown','cause':'recording_close_failed'})
             await recorder.close(reason=capture.reason,gaps=capture.gaps,report_available=report_available)
         finally:
             try:
@@ -149,6 +173,9 @@ async def entrypoint(ctx: JobContext) -> None:
         session.input.set_audio_enabled(False)
         stage='session_startup_failed'
         await session.start(agent=Anita(),room=ctx.room,record=False)
+        recording=_recordings.get(ctx)
+        if recording:
+            recording.attach(session,on_limit=session.aclose)
         stage='greeting_failed'
         await session.generate_reply(instructions=GREETING_INSTRUCTIONS)
         session.input.set_audio_enabled(True)

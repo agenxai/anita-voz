@@ -16,10 +16,12 @@ from types import SimpleNamespace
 import urllib.request
 import urllib.parse
 from datetime import datetime, timedelta, timezone
+import wave
+import numpy as np
 
 from livekit.agents.utils import http_context
 
-from anita.assistant import Anita, create_session, prepare_history, on_session_end, _histories
+from anita.assistant import Anita, create_session, prepare_history, on_session_end, _histories, _recordings
 from anita.config import get_settings
 from anita.integrations.history_postgres import HistoryPostgres
 from scripts.probar_historial_audio import SyntheticInput, SilentOutput, SyntheticCRM, wait_until, PERSON
@@ -30,6 +32,65 @@ class SyntheticJob:
 
     def make_session_report(self):
         raise RuntimeError("No JobContext report in synthetic audio harness")
+
+
+class ReferenceOutput(SilentOutput):
+    """Retain <=3s of the FIRST played segment to verify the greeting PCM."""
+    def __init__(self):
+        super().__init__();self.greeting=[];self.greeting_seconds=0.;self.first_finished=False
+    async def capture_frame(self,frame):
+        if not self.first_finished and self.greeting_seconds<3:
+            samples=min(frame.samples_per_channel,round((3-self.greeting_seconds)*frame.sample_rate))
+            data=frame.data.cast('B')[:samples*frame.num_channels*2].tobytes()
+            self.greeting.append((frame.sample_rate,frame.num_channels,data))
+            self.greeting_seconds+=samples/frame.sample_rate
+        await super().capture_frame(frame)
+    def flush(self):
+        super().flush();self.first_finished=True
+
+
+def recording_signal_evidence(path,fixtures,greeting=None):
+    """Decode real PCM and match input fixtures; channels/header alone prove nothing."""
+    with wave.open(str(path),'rb') as audio:
+        rate=audio.getframerate();channels=audio.getnchannels()
+        pcm=np.frombuffer(audio.readframes(audio.getnframes()),dtype='<i2').reshape(-1,channels).astype(np.float64)
+    if channels!=2 or rate!=16000: raise ValueError('unexpected_recording_format')
+    rms=np.sqrt(np.mean(pcm**2,axis=0))
+    active=np.sum(np.abs(pcm)>300,axis=0)/rate
+    correlations=[];fixture_seconds=0
+    # Downsample the independent test view to4kHz; FFT correlation is bounded
+    # by this <=100MiB test file, never runs in an audio callback/runtime upload.
+    def correlate(signal,reference):
+        reference=reference-reference.mean()
+        n=len(signal);m=len(reference)
+        if m<400 or n<m: return 0.
+        size=1<<(n+m-1).bit_length()
+        corr=np.fft.irfft(np.fft.rfft(signal,size)*np.fft.rfft(reference[::-1],size),size)[m-1:n]
+        sums=np.concatenate(([0.],np.cumsum(signal)))
+        squares=np.concatenate(([0.],np.cumsum(signal**2)))
+        energy=np.maximum(0,squares[m:]-squares[:-m]-(sums[m:]-sums[:-m])**2/m)
+        denominator=np.sqrt(energy*np.sum(reference**2))
+        match=np.divide(corr,denominator,out=np.zeros_like(corr),where=denominator>1)
+        return float(np.max(match))
+    for fixture in fixtures:
+        with wave.open(str(fixture),'rb') as audio:
+            source_rate=audio.getframerate()
+            reference=np.frombuffer(audio.readframes(audio.getnframes()),dtype='<i2').astype(np.float64)
+        fixture_seconds+=len(reference)/source_rate
+        # A2second voiced section is sufficient to identify the exact fixture.
+        start=min(source_rate*3,max(0,len(reference)-source_rate*2))
+        reference=reference[start:start+source_rate*2]
+        reference=np.interp(np.arange(round(len(reference)*4000/source_rate))*source_rate/4000,np.arange(len(reference)),reference)
+        # Account for the four possible PCM16k sample phases when taking a4k
+        # test view. Otherwise a62us offset can falsely reject voiced harmonics.
+        correlations.append(max(correlate(pcm[phase::4,0],reference) for phase in range(4)))
+    greeting_reference=[]
+    for source_rate,source_channels,data in greeting or []:
+        reference=np.frombuffer(data,dtype='<i2').reshape(-1,source_channels).mean(axis=1)
+        greeting_reference.extend(np.interp(np.arange(round(len(reference)*4000/source_rate))*source_rate/4000,np.arange(len(reference)),reference))
+    return {'rms':rms.tolist(),'active_seconds':active.tolist(),'fixture_correlations':correlations,
+        'greeting_correlation':max(correlate(pcm[phase::4,1],np.asarray(greeting_reference)) for phase in range(4)) if greeting_reference else 0.,
+        'fixture_seconds':fixture_seconds,'decoded_seconds':len(pcm)/rate}
 
 
 def read_trace(settings, trace_id):
@@ -54,18 +115,30 @@ async def run(args):
         raise SystemExit("Se requiere una base exclusiva de pruebas en HISTORY_TEST_DATABASE_URL")
     os.environ["HISTORY_DATABASE_URL"] = dsn
     os.environ["HISTORY_DIRECTORY"] = str(args.journal.resolve())
+    if args.recordings:
+        os.environ['ANITA_RECORDING_ENABLED']='true'
+        os.environ['ANITA_RECORDING_DIRECTORY']=str(args.recordings.absolute())
+    if args.spike:
+        from scripts.probar_grabaciones_spike import settings as spike_settings
+        configured=spike_settings()
+        for key,value in {'LANGFUSE_BASE_URL':configured.langfuse_base_url,
+                'LANGFUSE_PUBLIC_KEY':configured.langfuse_public_key,'LANGFUSE_SECRET_KEY':configured.langfuse_secret_key,
+                'LANGFUSE_PROJECT_ID':configured.langfuse_project_id,'ANITA_OBSERVABILITY_ENABLED':'true'}.items():
+            os.environ[key]=value
     crm = SyntheticCRM(company="PRUEBA Finca Voz Historial", first="Ana", last="Prueba")
-    source, output, ctx = SyntheticInput(), SilentOutput(), SyntheticJob()
+    source, output, ctx = SyntheticInput(), ReferenceOutput(), SyntheticJob()
     error = None
     async with http_context.open():
         session = create_session()
         settings = get_settings()
         session.input.audio, session.output.audio = source, output
-        recorder = await prepare_history(ctx, session)
+        recorder = await prepare_history(ctx, session,recording_source='synthetic')
         observation = _histories[ctx][2].observation
+        recording=_recordings.get(ctx)
         tokens = observation.activate()
         try:
             await session.start(agent=Anita(crm=crm), record=False, session_host=False)
+            if recording: recording.attach(session)
             await session.generate_reply(instructions="Salude brevemente y pregunte cómo puede ayudar.")
             print("Enviando solicitud ficticia por audio; salida silenciosa.", flush=True)
             await source.feed(args.solicitud)
@@ -80,6 +153,7 @@ async def run(args):
         finally:
             await session.aclose()
             closed_at = time.monotonic()
+            if recording: await recording.close(normal=error is None)
             await on_session_end(ctx)
             close_seconds = time.monotonic() - closed_at
             observation.deactivate(tokens)
@@ -88,6 +162,18 @@ async def run(args):
     await repository.open()
     try:
         row = await repository.get(recorder.conversation_id)
+        recording_result=None
+        if recording:
+            from anita.integrations.langfuse_media import LangfuseMedia
+            from anita.recordings.processor import Processor
+            async with LangfuseMedia(settings.langfuse_base_url,settings.langfuse_public_key,
+                    settings.langfuse_secret_key,media_origin='http://localhost:18333' if args.spike else 'http://localhost:9090') as media:
+                processor=Processor(recording.store,repository,media)
+                for _ in range(5):
+                    recording_result=await processor.process(recording.manifest.recording_id,retry=True)
+                    if recording_result.delivery=='verified': break
+                    await asyncio.sleep(2)
+            signal_evidence=recording_signal_evidence(recording.store.path(recording_result.recording_id,'audio.wav'),[args.solicitud,args.telefono],output.greeting)
     finally:
         await repository.close()
     trace_data, ingestion_error = None, None
@@ -121,9 +207,17 @@ async def run(args):
         "create_and_update_tools_in_history": {"crear_persona", "actualizar_persona"}.issubset({t.get("name") for t in tools}),
         "same_person": bool(crm.person) and crm.person["id"] == PERSON,
         "audio_generated": output.total_duration > 0,
-        "close_bounded": close_seconds < 7,
+        "close_bounded": close_seconds < (12 if recording else 7),
     }
     if not args.offline:
+        if recording:
+            checks['recording_verified']=recording_result.delivery=='verified'
+            checks['recording_span_same_trace']=sum(o.get('name')=='anita.recording' for o in observations)==1
+            checks['recording_finalized']=recording_result.capture=='finalized' and recording_result.cause=='none'
+            checks['recording_both_channels']=all(value>100 for value in signal_evidence['rms']) and all(value>.5 for value in signal_evidence['active_seconds'])
+            checks['recording_input_matches_fixtures']=all(value>.65 for value in signal_evidence['fixture_correlations'])
+            checks['recording_greeting_matches_output']=signal_evidence['greeting_correlation']>.65
+            checks['recording_duration_covers_fixture']=signal_evidence['decoded_seconds']>=signal_evidence['fixture_seconds']*.8
         checks.update(langfuse_ingested=trace_data is not None,
             native_realtime=any(o.get("name") == "realtime_inference" for o in observations),
             session_correlated=(trace_data or {}).get("sessionId") == recorder.conversation_id,
@@ -165,6 +259,8 @@ async def run(args):
         "close_seconds": round(close_seconds, 3), "observability": observation.diagnostic,
         "ingestion_error": ingestion_error if trace_data is None else None,
         "langfuse_trace": trace_data, "history": row, "crm_calls": crm.calls,
+        "recording": __import__('dataclasses').asdict(recording_result) if recording_result else None,
+        "recording_signal": signal_evidence if recording else None,
         "limits": ["Audio sintético sin escucha humana", "Sin sala LiveKit/SIP ni reporte JobContext", "CRM simulado"]}
     args.resultado.parent.mkdir(parents=True, exist_ok=True)
     args.resultado.write_text(json.dumps(result, ensure_ascii=False, indent=2, default=str) + "\n")
@@ -182,8 +278,11 @@ def main():
     parser.add_argument("--journal", type=Path, required=True)
     parser.add_argument("--resultado", type=Path, required=True)
     parser.add_argument("--offline", action="store_true", help="Exige degradación; configure destino local no disponible")
+    parser.add_argument('--recordings',type=Path,help='Bounded private capture of synthetic audio only')
+    parser.add_argument('--spike',action='store_true',help='Use isolated Langfuse3001/Seaweed18333 credentials')
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING)
+    os.umask(0o077)
     asyncio.run(run(args))
 
 

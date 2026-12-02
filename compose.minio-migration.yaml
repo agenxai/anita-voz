@@ -1,0 +1,7 @@
+# TEMPORARY source access for verified S3 migration/rollback only.
+# Merge with existing compose configuration while writers are quiescent.
+# Preserve MinIO volume/credentials; remove this override and recreate minio
+# immediately after verification to close the host port. Never use down -v.
+services:
+  minio:
+    ports: ["127.0.0.1:19001:9000"]

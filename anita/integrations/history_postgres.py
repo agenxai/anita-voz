@@ -113,6 +113,12 @@ class HistoryPostgres:
         async with self.pool.connection() as conn:
             return await (await conn.execute('SELECT * FROM conversations ORDER BY started_at DESC,id DESC LIMIT %s OFFSET %s', (limit,offset))).fetchall()
 
+    async def get_recording_identity(self,cid):
+        # Maintenance needs immutable IDs/lifecycle, never dialogue or tool content.
+        async with self.pool.connection() as conn:
+            return await (await conn.execute(
+                'SELECT id,metadata,lifecycle FROM conversations WHERE id=%s',(cid,))).fetchone()
+
     async def get(self, cid):
         async with self.pool.connection() as conn:
             async with conn.transaction():
