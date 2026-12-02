@@ -4,6 +4,8 @@ import base64
 import multiprocessing
 import os
 import time
+
+from .signals import start_child,child_signal_policy
 import aiohttp
 
 
@@ -21,6 +23,7 @@ async def _put(url,path,size,mime,sha256,timeout):
 
 
 def _run(connection,args):
+    child_signal_policy()
     try: connection.send(asyncio.run(_put(*args)))
     except BaseException: connection.send(False)
     finally: connection.close()
@@ -33,7 +36,7 @@ async def put_file(url,path,manifest,timeout):
     try:
         try:
             process=context.Process(target=_run,args=(write,(url,str(path),manifest.size,manifest.mime,manifest.sha256,timeout)),daemon=False)
-            process.start()
+            start_child(process)
         except Exception:
             raise ValueError('upload_start_failed') from None
         write.close();deadline=time.monotonic()+timeout

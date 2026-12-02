@@ -1,10 +1,13 @@
 # Plan de validación y revisión independiente
 
-Estado: **implementada y validada técnicamente**. SP-1, PCM real, revisión
+Estado: **implementada; corrección de cierre Ctrl+C en revisión**. SP-1, PCM real, revisión
 independiente, 171 tests tras R12, corte real, conservación de objetos/trazas y
 reinicio verificados por el principal. Evidencia privada en verificaciones/ y
 recordings-infra/backup/. UI final verificada por reproducción completa silenciada;
-aceptación humana posterior pendiente y sin micrófono iniciado por esta implementación.
+La aceptación humana posterior descubrió un fallo de Ctrl+C: el grupo de procesos
+incluía al encoder y lo interrumpía antes de cerrar el header. Esa aceptación no
+está completada. Corrección y recuperación explícita en revisión; fixtures nuevos
+sin dispositivos ni OpenAI. El implementador no consulta ni modifica audio humano.
 El implementador aporta evidencia y el agente principal reproduce los criterios
 esenciales con procesos/datos propios. No se acepta solo «tests verdes» ni una
 respuesta 2xx. No utilizar conversaciones humanas antiguas para la verificación.
@@ -34,7 +37,7 @@ respuesta 2xx. No utilizar conversaciones humanas antiguas para la verificación
 | --- | --- |
 | V-01 / CAP-1 | Audio ficticio determinista diferente por canal, con saludo, silencios y duración conocida. Decodificar archivo: canales correctos, señales esperadas, orden y offsets con error máximo de 250 ms en el fixture controlado. Comparar duración de audio, no solo duración del reporte; no extrapolar esa tolerancia a recepción acústica humana. |
 | V-02 / CAP-1 | Interrumpir a Anita a mitad de reproducción. No presentar la cola generada pero nunca reproducida como escuchada. Contrastar el punto de corte y el evento de interrupción; reconocer incertidumbre del dispositivo. |
-| V-03 / CAP-1,3 | SIGKILL durante captura, contenedor truncado, encoder fallido y falta de reporte. Nuevo proceso descubre archivo/manifiesto, preserva lo recuperable y marca parcial/fallido/unknown; nunca completo por defecto. |
+| V-03 / CAP-1,3 | Ctrl+C/SIGINT al grupo completo durante captura y durante bootstrap; padre cierra, hijos sobreviven hasta IPC, PCM exacto y procesos recogidos. SIGKILL durante captura, contenedor truncado, encoder fallido y falta de reporte. Nuevo proceso descubre archivo/manifiesto, preserva lo recuperable y marca parcial/fallido/unknown; nunca completo por defecto. |
 | V-04 / CAP-1,3,5 | Encoder lento, cola saturada, disco sin espacio, spool lleno, duración/tamaño máximos y timeout de cierre. Medir memoria/lag/cierre y verificar límites; pérdida siempre visible, sin crecimiento indefinido ni bloquear tools/historial. Una cola nativa no acotada no pasa por omitir el escenario. |
 | V-05 / CAP-2,6 | Realtime real con audio ficticio y CRM en memoria: incluir alta y actualización sobre el mismo contacto, relacionar call IDs con historial. API/UI muestran misma sesión/traza, Messages con ambos lados/tools/inputs y un SPAN de grabación reproducible. No duplicar generaciones, tools ni tokens. |
 | V-06 / CAP-2 | Dos conversaciones concurrentes o sucesivas en proceso reutilizado: archivos, tokens, trace IDs y parent IDs no se cruzan. Archivo no puede publicarse en otra sesión modificando solo un campo inconsistente del manifiesto. |
@@ -155,3 +158,18 @@ están completadas. Se verificó reproducción/decodificación del navegador con
 salida silenciada; **no se afirma escucha humana**. Solo queda pendiente la llamada
 humana de aceptación, que requiere petición expresa posterior. No se acreditan
 telefonía/SIP, producción o cobertura acústica perfecta.
+
+
+### R13 · señales del grupo y recuperación de encoder fallido
+
+Suite final del implementador: **179 tests sin skips en 24.811 s**, con PostgreSQL
+exclusivo de tests. Suite específica nueva: **8/8 en 2.723 s**. `compileall`,
+`uv lock --check --offline`, ayuda CLI y `git diff --check` correctos. Un intento
+previo falló por wakeup del fixture macOS; se corrigió exclusivamente a
+`loop.add_signal_handler` y se repitió completa. No se cambió captura para ocultarlo.
+El principal ya había pasado 3/3 señales al grupo con su fixture independiente.
+
+La recuperación operativa humana preservó PCM y original exactos, quedó
+`partial/encoder_failed`, entrega `verified`. El implementador no leyó ni tocó
+esa grabación. La aceptación de escucha humana no se da por completada con esta
+reparación; no se iniciaron dispositivos, OpenAI o Twenty en las pruebas nuevas.

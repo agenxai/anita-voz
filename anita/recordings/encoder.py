@@ -9,6 +9,8 @@ import struct
 import time
 import wave
 
+from .signals import start_child,child_signal_policy
+
 import numpy as np
 
 HEADER=struct.Struct('!B d I H')
@@ -24,6 +26,16 @@ def wav_header(file,length):
     os.fsync(file.fileno())
 
 
+def validate_pcm_header(header):
+    if len(header)!=WAV_HEADER:
+        raise ValueError('invalid_audio_header')
+    values=struct.unpack('<4sI4s4sIHHIIHH4sI',header)
+    # Only the two length words may be stale after an interrupted own writer.
+    expected=(b'RIFF',b'WAVE',b'fmt ',16,1,2,RATE,RATE*4,4,16,b'data')
+    if (values[0],*values[2:12])!=expected:
+        raise ValueError('invalid_audio_header')
+
+
 def inspect_wav(path, *, repair=False):
     flags=os.O_RDWR if repair else os.O_RDONLY
     fd=os.open(path,flags | os.O_NOFOLLOW)
@@ -36,8 +48,7 @@ def inspect_wav(path, *, repair=False):
         if repair:
             # Only this module's canonical PCM file can be repaired.
             initial=file.read(44)
-            if initial[:4]!=b'RIFF' or initial[8:12]!=b'WAVE' or initial[36:40]!=b'data':
-                raise ValueError('invalid_audio_header')
+            validate_pcm_header(initial)
             size -= (size-44)%4
             file.truncate(size)
             wav_header(file,size-44)
@@ -59,6 +70,7 @@ def inspect_wav(path, *, repair=False):
 
 def write_process(sock, path, t0, max_bytes, max_duration, parent_pid, delay=0.0):
     """All IO/resampling/validation in a process the caller can terminate and reap."""
+    child_signal_policy()
     os.umask(0o077)
     end=0
     reason='none'
@@ -127,7 +139,7 @@ class Encoder:
         self.process=multiprocessing.get_context('spawn').Process(target=write_process,
             args=(child,str(path),t0,max_bytes,max_duration,os.getpid(),delay),daemon=False)
         try:
-            self.process.start()
+            start_child(self.process)
         except BaseException:
             self.sock.close();child.close()
             if self.process.pid and self.process.is_alive():

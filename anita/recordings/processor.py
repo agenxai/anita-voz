@@ -22,7 +22,8 @@ class Processor:
             raise MediaError('cancelled')
 
     async def identity(self,manifest):
-        row=await self.repository.get(manifest.conversation_id)
+        reader=getattr(self.repository,'get_recording_identity',None) or self.repository.get
+        row=await reader(manifest.conversation_id)
         if not row: raise MediaError('history_identity_missing')
         metadata=row.get('metadata',{})
         actual=metadata.get('recording',{})

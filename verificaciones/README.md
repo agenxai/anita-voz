@@ -317,3 +317,41 @@ ignorado `audio-final-ui-root.png`; pestaña abierta como entregable. No se afir
 escucha humana; solo la llamada humana posterior de aceptación queda pendiente.
 No se incluyen fixtures, audio, diálogo, datos personales, claves ni URLs firmadas
 en este resumen versionado. No implica validación de sala/SIP o producción.
+
+
+### Corrección del cierre por Ctrl+C y recuperación parcial
+
+La llamada humana de aceptación posterior encontró un fallo no cubierto por el
+ensayo anterior: SIGINT de la terminal alcanzaba al encoder del mismo grupo y
+podía dejar un header WAV sin cerrar, aunque el proceso principal y el historial
+terminaran. Por eso los resultados sintéticos anteriores no acreditan aceptación
+humana completa. La corrección bloquea SIGINT durante spawn e instala SIG_IGN en
+los hijos de audio; el padre conserva IPC/deadline/kill/reap. No se reinició audio.
+
+El principal repitió independientemente SIGINT al grupo con tres retardos
+(0/.3/1 s): 3/3 finalized/cause none, PCM exacto ambos canales e hijo recogido;
+cierres 1.108/.826/.807 s. Evidencia privada ignorada `audio-sigint-root.json`.
+La suite específica nueva cubre bootstrap con señal pendiente, restauración de
+máscara ante fallo spawn, recuperación parcial/reintento, formato ajeno, identidad,
+actividad, tombstone, capacidad, backup discrepante y borrado de copias administradas.
+
+La recuperación explícita por el operador conservó exactamente el archivo original
+y verificó PCM idéntico al respaldo previo: 215.06125 s, `partial/encoder_failed`.
+La entrega posterior llegó `verified` con los IDs originales y la UI muestra el
+adjunto; no se da por comprobada escucha humana ni continuidad perfecta. Ningún
+byte de voz, diálogo, argumento humano o respaldo forma parte de este resumen.
+
+
+### R13 · señales del grupo y recuperación de encoder fallido
+
+Suite final del implementador: **179 tests sin skips en 24.811 s**, con PostgreSQL
+exclusivo de tests. Suite específica nueva: **8/8 en 2.723 s**. `compileall`,
+`uv lock --check --offline`, ayuda CLI y `git diff --check` correctos. Un intento
+previo falló por wakeup del fixture macOS; se corrigió exclusivamente a
+`loop.add_signal_handler` y se repitió completa. No se cambió captura para ocultarlo.
+El principal ya había pasado 3/3 señales al grupo con su fixture independiente.
+
+La recuperación operativa humana preservó PCM y original exactos, quedó
+`partial/encoder_failed`, entrega `verified`. El implementador no leyó ni tocó
+esa grabación. La aceptación de escucha humana no se da por completada con esta
+reparación; no se iniciaron dispositivos, OpenAI o Twenty en las pruebas nuevas.

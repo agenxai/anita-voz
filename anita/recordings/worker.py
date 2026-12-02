@@ -3,8 +3,11 @@ import asyncio
 import multiprocessing
 import time
 
+from .signals import start_child,child_signal_policy
+
 
 def _run(connection,operation,root,manifest,repair):
+    child_signal_policy()
     try:
         from .store import Store
         store=Store(root)
@@ -13,6 +16,9 @@ def _run(connection,operation,root,manifest,repair):
         elif operation=='inspect':
             from .encoder import inspect_wav
             result=inspect_wav(store.path(manifest.recording_id,'audio.wav'),repair=repair)
+        elif operation=='recover_pcm':
+            from .recovery import recover_file
+            result=recover_file(store,manifest)
         else: raise ValueError('invalid_operation')
         connection.send(('ok',result))
     except BaseException:
@@ -27,7 +33,7 @@ async def file_task(operation,root,manifest,*,repair=False,timeout=5):
     try:
         try:
             process=context.Process(target=_run,args=(write,operation,str(root),manifest,repair),daemon=False)
-            process.start()
+            start_child(process)
         except Exception:
             raise ValueError('file_operation_start_failed') from None
         write.close()

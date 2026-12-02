@@ -212,3 +212,27 @@ Migración después del ensayo aislado:
 Nunca usar `down -v`, reemplazar bases del historial/Twenty, regenerar usuarios
 Langfuse o mezclar datos de pruebas con el entorno del usuario. Documentar
 rollback y dejar evidencia del ensayo antes del corte real.
+
+
+## Corrección de Ctrl+C al grupo y recuperación explícita
+
+La primera aceptación humana detectó un caso distinto de SIGKILL dirigido: la
+terminal envía SIGINT al grupo foreground entero, incluido el encoder. El padre
+cerraba historial y proceso correctamente, pero el hijo dejaba PCM con longitudes
+WAV iniciales y `encoder_failed`. No se presenta esa captura como finalizada.
+
+`recordings/signals.py` bloquea SIGINT durante `Process.start` y restaura la máscara
+del padre incluso si spawn falla. Cada target hijo instala SIG_IGN y después
+lo desbloquea: también queda protegido el bootstrap previo a importar el target.
+El padre conserva Ctrl+C y ordena cierre por IPC; deadline, kill y reap siguen
+activos. Se aplica a encoder y workers de archivo/PUT, sin cambios al SDK.
+
+`recuperar-pcm` requiere cierre e identidad PostgreSQL, encoder ausente, locks y
+ninguna entrega/tombstone. Lee solo metadata/lifecycle, nunca turnos o tools.
+Una operación terminable valida el header PCM fijo propio y copia el original
+privado antes de reparar una copia y reemplazar atómicamente el WAV. Reintentos
+comparan hash del actual contra original y reparación determinista. El resultado
+conserva `encoder_failed`, fija `capture=partial` y deja entrega pendiente. No
+infiere continuidad ni inventa muestras faltantes. Backup/temporales se incluyen
+en capacidad y en ambas vías de purga local; respaldos operativos externos tienen
+retención independiente. Procedimiento y límites en el manual de grabaciones.

@@ -45,7 +45,8 @@ async def purge(store,rid,media,*,catalog=None,s3=None,maintenance=False,reposit
                         manifest.deletion='verified'
                 else:
                     manifest.deletion='verified'
-                path=store.path(rid,'audio.wav');path.unlink(missing_ok=True)
+                from .recovery import remove_local_audio
+                remove_local_audio(store,rid)
                 manifest.local_purged=True
                 manifest.delivery_error='none'
             except Exception as error:

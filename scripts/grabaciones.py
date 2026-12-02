@@ -13,6 +13,7 @@ from anita.integrations.langfuse_media import LangfuseMedia
 from anita.integrations.langfuse_maintenance import DockerMediaCatalog
 from anita.integrations.s3_archive import client
 from anita.recordings.processor import Processor
+from anita.recordings.recovery import recover_pcm,remove_local_audio
 from anita.recordings.purge import purge
 from anita.recordings.store import Store
 from anita.recordings.worker import file_task
@@ -38,10 +39,18 @@ async def run(args):
             manifest=store.load(args.recording_id)
             if not manifest.verified and not args.allow_only_copy:
                 raise ValueError('only_local_copy_not_verified')
-            store.path(manifest.recording_id,'audio.wav').unlink(missing_ok=True)
+            remove_local_audio(store,manifest.recording_id)
             manifest.local_purged=True
             await file_task('save',store.root,manifest,timeout=2)
             print(json.dumps(summary(manifest)));return
+    if args.command=='recuperar-pcm':
+        repository=HistoryPostgres(settings.history_database_url)
+        try:
+            await repository.open()
+            result=await recover_pcm(store,args.recording_id,repository,
+                max_spool=settings.recording_spool_bytes,min_free=settings.recording_min_free_bytes)
+            print(json.dumps(summary(result)));return
+        finally: await repository.close()
     async with LangfuseMedia(settings.langfuse_base_url,settings.langfuse_public_key,
             settings.langfuse_secret_key,media_origin=args.media_origin) as media:
         if args.command=='purgar':
@@ -75,7 +84,7 @@ async def run(args):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command',choices=['listar','ver','procesar','reintentar','cancelar','purgar-local','purgar'])
+    parser.add_argument('command',choices=['listar','ver','procesar','reintentar','cancelar','purgar-local','purgar','recuperar-pcm'])
     parser.add_argument('recording_id',nargs='?')
     parser.add_argument('--directory',type=Path)
     parser.add_argument('--media-origin',default='http://localhost:9090')

@@ -146,7 +146,7 @@ class Store:
         return manifest
 
     def path(self, rid, name):
-        if name not in ('audio.wav','manifest.json','tombstone.json','lease.lock','association-backup.json'):
+        if name not in ('audio.wav','manifest.json','tombstone.json','lease.lock','association-backup.json','audio-original.wav','audio-original.tmp','audio-recovery.tmp'):
             raise ValueError('invalid_spool_file')
         path = self.directory(rid) / name
         if path.is_symlink(): raise ValueError('symlink_not_allowed')

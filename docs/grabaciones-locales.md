@@ -21,8 +21,9 @@ el destino tras la prueba nueva); metadata de trazas anteriores 30/74/36 intacta
 La llamada ficticia final del montaje real pasó 32/32 y la comprobación posterior
 al reinicio 10/10. Tras R12, 171 tests independientes sin skips correctos. La UI
 final reprodujo el archivo completo después del reinicio, silenciada y sin error;
-solo la aceptación humana posterior queda pendiente.
-No se abrió micrófono ni se importó diálogo humano en estas pruebas.
+La aceptación humana posterior detectó un fallo de cierre por Ctrl+C, descrito
+abajo; no se considera aceptada todavía. No se abrió micrófono ni se importó
+diálogo humano en las pruebas sintéticas anteriores.
 
 ## Captura y consulta
 
@@ -39,7 +40,7 @@ una cola sin límite y un encoder thread sin deadline. SP-1 eligió wrappers sob
 `playback_progressed`, `playback_finished`. No se leen/escriben privados SDK.
 `session.start(record=False)` conserva desactivada la exportación LiveKit Cloud.
 
-El archivo es WAV PCM 16 estéreo a 16 kHzHz: canal 0 usuario, canal 1 Anita. La entrada
+El archivo es WAV PCM 16 estéreo a 16 kHz: canal 0 usuario, canal 1 Anita. La entrada
 usa reloj de muestras anclado a llegada UTC y nunca retrocede ante un backlog;
 los huecos >100ms reanclan hacia adelante. Deshabilitar entrada durante saludo
 no captura voz del usuario. La salida solo se coloca por señales de reproducción,
@@ -106,6 +107,54 @@ publicar; manipular solo un campo del manifiesto no permite elegir otra traza.
 La raíz original debe existir en API v2; ausente queda `missing_trace`, nunca se
 reconstruye. Reintentos reusan mediaID/hash y observationID; dedupe eventual,
 ninguna promesa de entrega exactamente una vez.
+
+### Ctrl+C y recuperación explícita de encoder fallido
+
+La aceptación humana detectó que Ctrl+C enviado por la terminal al grupo entero
+podía matar el encoder antes de cerrar el header, aunque el proceso principal y
+el historial cerrasen bien. Los hijos de captura/IO/upload ahora ignoran SIGINT;
+el padre controla su cierre por IPC y conserva la terminación forzada por deadline.
+SIGINT queda bloqueado durante spawn, hasta instalar esa política en el hijo,
+para cubrir también el arranque. Las pruebas usan grupos nuevos de procesos y PCM
+sintético, sin micrófono, bocinas ni OpenAI. Esto no certifica aún otra llamada humana.
+
+Si la grabación cerrada tiene `cause=encoder_failed` y conserva PCM propio:
+
+```sh
+uv run python -m scripts.grabaciones recuperar-pcm RECORDING_UUID
+uv run python -m scripts.grabaciones ver RECORDING_UUID
+uv run python -m scripts.grabaciones procesar RECORDING_UUID
+```
+
+`recuperar-pcm` no sube ni abre audio. Exige identidad y conversación cerrada en
+PostgreSQL (lee solo metadata/lifecycle), encoder ausente, locks de captura y RID,
+sin tombstone ni medio ya entregado. Valida el header fijo PCM propio, privacidad,
+tamaño y capacidad; no convierte un contenedor arbitrario. Copia primero todos los
+bytes originales a `audio-original.wav` 0600, fsync; genera una copia reparada en
+bloques de 64KiB y reemplaza `audio.wav` atómicamente. Solo corrige longitudes y
+omite como máximo tres bytes del último sample estéreo incompleto. Las muestras
+completas se conservan. No prueba que falte o no una cola sin escribir.
+
+El resultado es siempre `capture=partial`, conserva `cause=encoder_failed` y deja
+`delivery=pending`; **nunca finalized**. Un reintento verifica que el archivo actual
+coincida con el original o su reparación determinista. Discrepancias abortan.
+Operación de archivos terminable ≤10 s y presupuesto total de recuperación ≤15 s;
+una interrupción deja original/temporal privado recuperable, sin publicar.
+
+El respaldo `audio-original.wav` y temporales administrados `audio-original.tmp`
+y `audio-recovery.tmp` cuentan en el spool y se eliminan tanto por `purgar-local`
+como por una purga remota completada. Un respaldo operativo independiente fuera
+del spool tiene su propia retención: estos comandos no lo borran. El operador
+puede conservar uno antes de una recuperación; nunca versionarlo ni exportarlo
+como evidencia. Esta corrección se ensaya únicamente con fixtures ficticios;
+la recuperación de la llamada humana corresponde al operador autorizado.
+
+El operador ya ejecutó la recuperación de la llamada fallida y verificó de forma
+independiente que el PCM completo coincide con su respaldo previo y que
+`audio-original.wav` conserva exactamente el archivo original: 215.06125 s,
+`partial/encoder_failed`. La entrega posterior quedó `verified`, con los mismos
+IDs, y la UI muestra el adjunto. Esto no acredita escucha humana ni continuidad
+perfecta; no se reinició micrófono/audio para corregir este fallo.
 
 ## Borrar y cancelar
 

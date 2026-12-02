@@ -1,7 +1,7 @@
 ---
 id: SPEC-audio-langfuse-seaweedfs
 date: 2026-12-01
-status: implementada-validada-tecnicamente
+status: implementada-correccion-cierre-en-validacion
 branch: feat/audio-langfuse-seaweedfs
 base: 935fb54296511644a07c2c81fa911b8e9c3f4fdf
 depends_on: https://github.com/agenxai/anita-voz/pull/4
@@ -14,12 +14,14 @@ companions:
 
 # Audio de Anita desde Langfuse con SeaweedFS local
 
-**Implementada y validada técnicamente.** El principal verificó la revisión
+**Implementada; corrección de cierre en revisión.** El principal verificó la revisión
 independiente, las 171 pruebas tras R12, el corte real a SeaweedFS, la conservación
 de objetos/trazas y el reinicio. La prueba ficticia del montaje real pasó 32/32
 checks y la verificación posterior al reinicio 10/10. La UI final reprodujo el archivo completo
-tras el reinicio, silenciada y sin error; la aceptación humana continúa pendiente y
-requiere petición expresa. Operación: [manual](../../grabaciones-locales.md).
+tras el reinicio, silenciada y sin error. La aceptación humana posterior detectó
+un fallo de Ctrl+C al grupo de procesos: encoder abortado con PCM sin header final.
+Se corrigen señales y se añade recuperación explícita parcial; aceptación final
+pendiente de la revisión de esa corrección y la recuperación por el operador. Operación: [manual](../../grabaciones-locales.md).
 
 ## Resultado implementado
 
