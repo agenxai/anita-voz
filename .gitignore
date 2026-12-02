@@ -20,3 +20,8 @@ history-exports/
 *.ack.tmp
 
 recordings-infra/
+livekit-infra/
+web/node_modules/
+web/.next/
+web/.env*
+!web/.env.example

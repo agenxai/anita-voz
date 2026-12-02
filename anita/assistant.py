@@ -56,7 +56,7 @@ _histories = WeakKeyDictionary()
 _recordings = WeakKeyDictionary()
 
 
-async def prepare_history(ctx,session,*,recording_source=None):
+async def prepare_history(ctx,session,*,recording_source=None,room_call=None):
     from anita.history.capture import SessionCapture
     from anita.integrations.history_postgres import HistoryPostgres,HistoryMigrationError,connectivity_error
     from anita.services.history import HistoryRecorder
@@ -81,7 +81,22 @@ async def prepare_history(ctx,session,*,recording_source=None):
         from anita.observability.runtime import ConversationObservation
         observation=ConversationObservation(recorder.conversation_id,settings)
         recording_metadata={}
-        if settings.recording_enabled:
+        if room_call:
+            from anita.recordings.store import Store,RoomManifest,private_directory
+            from uuid import uuid4
+            if not observation.root: raise RuntimeError('room_requires_observation')
+            identity=observation.root.get_span_context();rid=str(uuid4())
+            store=Store(settings.recording_directory)
+            private_directory(store.directory(rid))
+            manifest=RoomManifest(rid,recorder.conversation_id,format(identity.trace_id,'032x'),
+                format(identity.span_id,'016x'),uuid4().hex[:16],call_id=str(room_call['call_id']),
+                room_name=room_call['room_name'],user_identity=room_call['participant_identity'],
+                agent_identity=ctx.room.local_participant.identity,
+                object_key='rooms/'+str(room_call['call_id'])+'/'+rid+'/original.ogg').validate()
+            store.save(manifest)
+            await room_call['control'].bind(str(room_call['call_id']),str(room_call['claim_token']),manifest,manifest.agent_identity)
+            recording_metadata={'recording':manifest.identity}
+        elif settings.recording_enabled:
             if ('console' not in sys.argv and recording_source!='synthetic') or not observation.root:
                 raise RuntimeError('recording_requires_console_history_and_trace')
             from anita.recordings.capture import RecordingCapture
@@ -161,6 +176,9 @@ async def on_session_end(ctx: JobContext) -> None:
 
 
 async def entrypoint(ctx: JobContext) -> None:
+    if os.getenv('ANITA_ROOMS_ENABLED','false').lower()=='true' and 'console' not in sys.argv:
+        from anita.rooms.session import room_entrypoint
+        return await room_entrypoint(ctx)
     session=create_session()
     stage='history_preparation_failed'
     observation=None

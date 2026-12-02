@@ -123,6 +123,45 @@ class Manifest:
         return {key:getattr(self,key) for key in ('recording_id','conversation_id','trace_id','parent_span_id','observation_id')}
 
 
+@dataclass
+class RoomManifest(Manifest):
+    """Strict v2 provenance. Public media remains the same PCM contract as v1."""
+    schema_version: int = 2
+    source: str = 'livekit_room'
+    call_id: str = ''
+    room_name: str = ''
+    user_identity: str = ''
+    agent_identity: str = ''
+    egress_id: str = ''
+    object_key: str = ''
+    original_sha256: str = ''
+    original_size: int = 0
+    original_mime: str = 'audio/ogg'
+    transform: str = 'ffmpeg_pcm16_16000_stereo_v1'
+    channel0_active_frames: int = 0
+    channel1_active_frames: int = 0
+    processing_attempts: int = 0
+    next_processing_attempt: float = 0.0
+
+    def validate(self):
+        # Validate the complete v1 contract without widening its accepted sources.
+        values={f.name:getattr(self,f.name) for f in fields(Manifest)}
+        values.update(schema_version=1,source='synthetic')
+        Manifest(**values).validate()
+        identifier(self.call_id)
+        if self.schema_version!=2 or self.source!='livekit_room' or self.original_mime!='audio/ogg' or self.transform!='ffmpeg_pcm16_16000_stereo_v1':
+            raise ValueError('invalid_room_manifest')
+        for value in (self.room_name,self.user_identity,self.agent_identity):
+            if not re.fullmatch('[a-zA-Z0-9_-]{1,100}',value): raise ValueError('invalid_room_identity')
+        if self.object_key!='rooms/'+self.call_id+'/'+self.recording_id+'/original.ogg': raise ValueError('invalid_original_key')
+        if self.egress_id and not re.fullmatch('EG_[a-zA-Z0-9]{1,100}',self.egress_id): raise ValueError('invalid_egress_identity')
+        if self.original_sha256 and not re.fullmatch('[0-9a-f]{64}',self.original_sha256): raise ValueError('invalid_original_hash')
+        if not isinstance(self.original_size,int) or not 0<=self.original_size<=100*1024*1024: raise ValueError('invalid_original_size')
+        for value in (self.channel0_active_frames,self.channel1_active_frames,self.processing_attempts,self.next_processing_attempt):
+            if not isinstance(value,(int,float)) or not 0<=value<10**13:raise ValueError('invalid_room_manifest_number')
+        return self
+
+
 class Busy(RuntimeError):
     pass
 
@@ -146,7 +185,7 @@ class Store:
         return manifest
 
     def path(self, rid, name):
-        if name not in ('audio.wav','manifest.json','tombstone.json','lease.lock','association-backup.json','audio-original.wav','audio-original.tmp','audio-recovery.tmp'):
+        if name not in ('audio.wav','manifest.json','tombstone.json','lease.lock','association-backup.json','audio-original.wav','audio-original.tmp','audio-recovery.tmp','original.ogg','original.tmp','normalized.tmp.wav'):
             raise ValueError('invalid_spool_file')
         path = self.directory(rid) / name
         if path.is_symlink(): raise ValueError('symlink_not_allowed')
@@ -163,9 +202,10 @@ class Store:
             if os.fstat(file.fileno()).st_size > 8192 or os.fstat(file.fileno()).st_mode & 0o077:
                 raise ValueError('invalid_manifest_file')
             data=json.load(file)
-        if set(data) != {f.name for f in fields(Manifest)}:
+        model=RoomManifest if data.get('schema_version')==2 else Manifest
+        if set(data) != {f.name for f in fields(model)}:
             raise ValueError('invalid_manifest_fields')
-        manifest=Manifest(**data).validate()
+        manifest=model(**data).validate()
         if manifest.recording_id != rid: raise ValueError('invalid_manifest_identity')
         return manifest
 
@@ -192,7 +232,7 @@ class Store:
         try:
             try: fcntl.flock(fd,fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError: raise Busy('recording_busy') from None
-            yield
+            yield fd
         finally:
             os.close(fd)
 

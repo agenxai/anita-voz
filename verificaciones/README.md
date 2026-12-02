@@ -355,3 +355,109 @@ La recuperación operativa humana preservó PCM y original exactos, quedó
 `partial/encoder_failed`, entrega `verified`. El implementador no leyó ni tocó
 esa grabación. La aceptación de escucha humana no se da por completada con esta
 reparación; no se iniciaron dispositivos, OpenAI o Twenty en las pruebas nuevas.
+
+### Salas web y audio automático · 1 de diciembre de 2026
+
+Montaje aditivo Server/Redis/Egress propios, starter oficial fijado y control
+PostgreSQL separado; interfaz3004/control3005 por puertos previos ocupados.
+La matriz completa [salas-web-validacion.md](../docs/salas-web-validacion.md)
+distingue efectos reales, fakes, reloj acelerado y pendientes por cadaV01–V20.
+Manual: [salas-web.md](../docs/salas-web.md).
+
+Suite final del implementador: **213 tests sin skips,25.649s**, con PostgreSQL
+exclusivo. Frontend Node24/pnpm9.15.9: frozeninstall/build/lint y7tests que ejecutan
+handlers reales. Lockoffline/compileall/diffcheck correctos. Secretos/configs,
+fixtures completos, audio y reportes permanecen privados e ignorados.
+
+Evidencia técnica principal del flujo nuevo:
+
+- Transporte primario: OGG4.241125s, dos canales/16k;440/880Hz con separación
+  1720x/2133x y comienzo alineado≤10ms, descargado S3 por implementador/principal.
+- Comercial **PROCESS** CID`2e5ce350-e698-47fb-ab01-40df8bc8e46d`:
+  82.320375s, tres altas y actualización tardía sobre la misma persona,4tools
+  únicas con IO; finalized/verified12.04s, saludo correlación0.989 y frases
+  0.882/0.932. Historial/trace/API/hash y Messages/tool UI contrastados por principal.
+- Browser normal: micrófono ficticio, streams nativos ambos roles y audio11.13s.
+  Dos llamadas posteriores abortaronHTTP/end: pistas ended0.5/0.6ms, cierre
+  1.094/1.070s, entrega14.199/11.145s,IDs distintos sin reiniciar servidores.
+  Reporte `salas-browser-2026-12-02T02-22-38.555Z-abort-end.json`.
+- Dos salas simultáneas: CIDs`3ce7182d-6ec4-45d1-908e-025f6cd5cb82` y
+  `7578e85c-7145-490d-a583-70f3829e85a5`; A cerró32s antes queB,
+  IDs/tool_call_ids disjuntos, marcadores1400/2100Hz separados134x/132x.
+  Ambasverified12.04/13.07s; `salas-concurrencia.json`.
+- BackupS3: destino inválido solo en requestfixture, EgressCOMPLETE con backup
+  privado; recrear Egress y retomar automáticamente, sin uploadmanual.
+  CID`a2e30dda-c6c4-4941-a2df-6cc654a67daa`,
+  `salas-backup-reinicio.json`; principal verifica hashes y conservación exacta
+  de78objetos anteriores con metadata/tags.
+- SIGKILL real de jobPROCESS: CID`79dc2017-cf04-4405-a74c-5b37e591d05d`.
+  PIDausente comprobado y journal scoped recuperado; historyabandoned/unknown,
+  OGG/WAVcustodiados conhash, partial unilateral,0intentosupload y0tools.
+  Padre exacto nunca exportado→missing_trace sin fabricarlo. Solo el deadline
+  diezminutos se aceleró mediante timestamp del fixture cerrado, explícito en
+  `salas-job-sigkill.json`; recuperación/cierre6.62s reales.
+- Reinicio backend/publicador+testPG+Langfuseweb con pendiente cerrado y padre
+  existente: CID`1c06c0a1-1b0c-48f4-bb40-dba0608c5efc`, automáticamenteverified,
+  API media/root/padre y hash correctos, eventos/tools sin cambio.
+  `salas-reinicio-destinos.json`; fixture solo saludo conserva partial veraz.
+- Decoder512MiB/swap/32PIDs/networknone/readonly: SIGKILL padre+DockerCLI,
+  cleanup de huérfano y entrada inválida real rechazados sin residuos.
+  `salas-decoder-sigkill.json`, `salas-decoder-invalido-principal.json`.
+
+Timeoutpostaccept CreateRoom/Dispatch/StartEgress, webhook firmado sinroom,
+monotonía terminal, claim/leases, cierreB mientras uploadA bloqueado, cuotas,
+backoff5intentos y purga concurrente se cubrieron con PG real y efectos externos
+simulados. No se presentan como fallos de red inyectados contra servicios reales.
+
+Validación adicional solicitada antes de revisión: señales Egress22/22 reales
+con silencio/solapamiento/corte/republicación (`salas-senales-republicacion.json`,
+contraste `salas-senales-principal.json`), y purga v2 durante tonos activos contra
+S3 primario/backup (`salas-purga-v2-real.json`). Primario y backup16014B+EG.json
+retirados; dos protectores v1 con asociaciones compartidas reales (other_refs2),
+API/hash/catálogo y22objetos anteriores intactos. Temporales locales eran canarios
+administrados. Pendiente explícito: aceptación humana posterior. No hubo micrófono/bocinas humanos ni Twenty real. Los servicios sintéticos
+Python/web se detienen al entregar; Docker local se conserva para verificación
+independiente del principal, sin eliminar datos/volúmenes/credenciales.
+
+
+Cierre técnico adicional de salas: reconexión real final
+`salas-browser-2026-12-02T02-59-05.181Z-reconnect.json`: pausa exclusiva de
+Server12.061s+cierreWS, RTP estancado e ICEdisconnected; recuperación1.004s con
+CID/job/root/observación/RID/Egress y PIDs/uptime idénticos. UIReconectando tras
+corregir la etiqueta SignalReconnecting; no se cambió token/sesión/inputgate.
+Micrófono3.3ms, cierre1.065s y audioverified11.156s. Reportes fallidos previos se
+conservan y no cuentan como pases; CDP no cortabaUDP, y un helper del harness
+necesitó str(UUID). El corte real afecta también agente/Egress, no solo navegador.
+
+El principal contrastó purga real en `salas-purga-principal.json`, señales en
+`salas-senales-principal.json` y reconexión con API/hash. APIv2 puede mostrar
+versiones físicas transitorias del mismo observation_id (dos observadas tras
+reconexión), con raíz/padre/tipo idénticos; no son dos adjuntos lógicos ni garantía
+de exactly-once. Se conserva el límite de deduplicación eventual existente.
+
+Regresión final tras `room_missing`: **213/213 sin skips en25.649s**, incluidos
+25tests focalizados de fallos/startup en0.982s. El caso nuevo conserva entrega
+pendiente hasta Egress terminal y evita ListParticipants404/recreación indefinida.
+Backend no cambió durante la medición de reconexión. Frontend corregido pasó
+build/lint y7/7tests; sintaxis y6checks puros del harness también correctos.
+Contraste final de reconexión: `salas-reconexion-principal.json`.
+
+### Revisión adicional de salas y parches
+
+Tres hallazgos confirmados y corregidos: aislamiento de jobs rechazados, captura
+no iniciada con reserva pendiente y conservación del manifiesto publicado ante
+fallo SQL. El principal leyó los parches y ejecutó **218/218 sin skips27.165s**
+en `salas-suite-principal-post-review.log`; la segunda inspección independiente
+confirmó su resolución. Frontend **7/7 sin skips3.486s**, install frozen,
+build/lint, lock y compileall correctos.
+
+Las nuevas pruebas usan claim/reservas PostgreSQL reales y, para fallos SQL
+posteriores a publicar, Processor/archivos reales con destinos y efectos SQL
+simulados. No se afirman fallos físicos de PG para estos dos casos. Los informes
+y audios siguen privados e ignorados; la escucha humana requiere otra petición.
+
+Último E2E independiente: `salas-principal-post-review.json`, audio52.4605s,
+cuatro turnos/tres tools, closed/synced, entrega automática14.075s y media_id
+conservado. Hash original/WAV y parentSPAN comprobados por API; una identidad
+lógica de observación, con versiones físicas temporales por deduplicación
+eventual de Langfuse. Sin publicación manual, reparación o audio humano.

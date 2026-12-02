@@ -13,6 +13,9 @@ from anita.config import load_environment, validate_config
 def main() -> None:
     os.umask(0o077)
     load_environment()
+    if os.getenv('ANITA_ROOMS_ENABLED','false').lower()=='true':
+        from dotenv import load_dotenv
+        load_dotenv('.env.rooms.local',override=True)
     # Ayuda y listado de dispositivos no requieren credenciales ni inferencia.
     if len(sys.argv) > 1 and sys.argv[1] in {"console", "dev", "start", "connect"}:
         if not any(arg in sys.argv for arg in ("--help", "-h", "--list-devices")):

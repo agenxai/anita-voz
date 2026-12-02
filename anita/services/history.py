@@ -237,11 +237,13 @@ class HistoryRecorder:
                     await disk_call(self.journal.close)
 
 
-async def recover(repository, directory):
+async def recover(repository, directory, *, conversation_ids=None):
     result = {'recovered':0,'busy':0,'truncated':0,'corrupt':0,'unknown_owner':0}
     from anita.integrations.history_journal import JournalCorrupt
     for path in sorted(Path(directory).glob('*.jsonl')):
         cid = path.stem
+        if conversation_ids is not None and cid not in conversation_ids:
+            continue
         try:
             journal = HistoryJournal(directory,cid)
         except JournalBusy:

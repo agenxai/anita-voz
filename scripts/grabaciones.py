@@ -26,6 +26,8 @@ def summary(manifest):
 
 async def run(args):
     load_environment();settings=get_settings()
+    from dotenv import load_dotenv
+    load_dotenv('.env.rooms.local',override=True)
     store=Store(args.directory or settings.recording_directory)
     if args.command=='listar':
         print(json.dumps([summary(m) for m in store.list()],indent=2));return
@@ -33,8 +35,13 @@ async def run(args):
         print(json.dumps(summary(store.load(args.recording_id)),indent=2));return
     if args.command=='cancelar':
         store.tombstone(args.recording_id)
+        from anita.rooms.purge import cancel_room
+        await cancel_room(store,args.recording_id)
         print('Cancelación durable registrada; cualquier trabajo activo la observará antes de publicar.');return
     if args.command=='purgar-local':
+        if store.load(args.recording_id).schema_version==2:
+            from anita.rooms.purge import cancel_room
+            await cancel_room(store,args.recording_id)
         with store.lock(args.recording_id):
             manifest=store.load(args.recording_id)
             if not manifest.verified and not args.allow_only_copy:
@@ -54,6 +61,8 @@ async def run(args):
     async with LangfuseMedia(settings.langfuse_base_url,settings.langfuse_public_key,
             settings.langfuse_secret_key,media_origin=args.media_origin) as media:
         if args.command=='purgar':
+            from anita.rooms.purge import cancel_room
+            await cancel_room(store,args.recording_id,remove_original=True)
             catalog=s3=None
             if args.writers_stopped and args.storage_env:
                 if args.storage_env.is_symlink() or args.storage_env.stat().st_mode&0o077:
@@ -76,6 +85,12 @@ async def run(args):
             for iteration in range(args.passes):
                 items=[store.load(args.recording_id)] if args.recording_id else list(store.list())
                 for manifest in items:
+                    if manifest.schema_version==2:
+                        if args.command=='reintentar' and iteration==0:
+                            from scripts.salas import retry_recording
+                            await retry_recording(store,manifest.recording_id)
+                        print(json.dumps(summary(manifest)),flush=True)
+                        continue
                     result=await processor.process(manifest.recording_id,retry=args.command=='reintentar' and iteration==0)
                     if result: print(json.dumps(summary(result)),flush=True)
                 if iteration+1<args.passes: await asyncio.sleep(5)

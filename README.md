@@ -556,3 +556,8 @@ de entorno y el override Seaweed: `docker compose --env-file .env.langfuse.local
 --env-file recordings-infra/seaweed.env -f compose.langfuse.yaml
 -f compose.seaweed.yaml up -d`. El compose base solo conserva la ruta de rollback
 a MinIO; no usarlo solo para operación normal tras el corte.
+# Salas web locales
+
+La extensión opcional de transporte y audio automático está documentada en
+[docs/salas-web.md](docs/salas-web.md). Añade servicios locales sin cambiar el
+comando de consola ni iniciar micrófono por arrancar infraestructura.

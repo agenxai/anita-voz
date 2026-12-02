@@ -9,7 +9,7 @@ from .store import now,sync_directory
 from .worker import file_task
 
 
-AUDIO_FILES=('audio.wav','audio-original.wav','audio-original.tmp','audio-recovery.tmp')
+AUDIO_FILES=('audio.wav','audio-original.wav','audio-original.tmp','audio-recovery.tmp','original.ogg','original.tmp','normalized.tmp.wav')
 
 
 def remove_local_audio(store,rid):
