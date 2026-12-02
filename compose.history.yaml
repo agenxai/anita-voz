@@ -1,0 +1,19 @@
+# Laboratorio opcional. No comparte recursos/credenciales con Twenty.
+services:
+  history-postgres:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_USER: anita
+      POSTGRES_DB: anita_history
+      POSTGRES_PASSWORD: ${HISTORY_POSTGRES_PASSWORD:?defina una contraseña local exclusiva}
+    ports:
+      - "127.0.0.1:55433:5432"
+    volumes:
+      - anita-history-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U anita -d anita_history"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  anita-history-postgres:

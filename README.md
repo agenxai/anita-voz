@@ -5,8 +5,27 @@ El modelo recibe y genera audio y utiliza herramientas Python para buscar y
 crear y actualizar empresas, personas y oportunidades en Twenty mediante function calling.
 Al detectar una necesidad comercial o de atención concreta, Anita recoge los
 datos que faltan y registra la solicitud por iniciativa propia.
-No incorpora Langfuse, RAG ni telefonía.
-No activa un modelo adicional de transcripción de entrada.
+Incluye trazabilidad opcional con Langfuse local; RAG y telefonía siguen pendientes.
+Activa transcripción de entrada integrada en OpenAI para conservar el diálogo.
+El historial propio guarda texto y acciones de herramientas en PostgreSQL, con
+un journal local de recuperación; todavía no graba audio.
+
+## Historial de conversaciones
+
+Implementado en la rama `feat/guardar-conversaciones`, según la
+[spec del historial](docs/specs/spec-guardar-conversaciones/SPEC.md).
+La [configuración y los comandos](#historial-persistente-de-conversaciones)
+permiten guardar, consultar, exportar y recuperar transcripciones y tools.
+La transcripción puede fallar: cada consulta muestra su estado de cobertura.
+
+## Langfuse y correlación
+
+La rama `feat/langfuse-trazabilidad` contiene la
+[spec de Langfuse y correlación](docs/specs/spec-langfuse-trazabilidad/SPEC.md)
+para la [issue #2](https://github.com/agenxai/anita-voz/issues/2).
+Integra Langfuse local con Docker, trazas relacionadas mediante `conversation_id`
+y proyección del diálogo/tools con datos personales ocultos antes de exportar.
+El [montaje local y acceso](docs/langfuse-local.md) conserva el historial durable en PostgreSQL.
 
 ## Organización del código
 
@@ -21,6 +40,14 @@ anita/
   tools/crm.py                Function tools de LiveKit y errores para el modelo
   services/crm.py             Validaciones, relaciones y reuso de registros
   integrations/twenty.py      HTTPS, filtros y formatos REST de Twenty
+  history/                    Contratos y captura de eventos públicos LiveKit
+  services/history.py         Escritor, cierre y recuperación del historial
+  integrations/history_*.py   PostgreSQL y journal durable por conversación
+  observability/             Contexto, proyección final y redactor español aislado
+  integrations/langfuse.py    Filtro completo OTLP y transporte acotado
+migrations/                   Esquema SQL versionado
+compose.history.yaml          PostgreSQL local opcional
+compose.langfuse.yaml         Langfuse local y almacenes exclusivos
 tests/                        Pruebas locales y contrato del modelo anterior
 scripts/                      Verificaciones con proveedores y conversaciones
 verificaciones/               Resultados y muestras conservados
@@ -49,7 +76,9 @@ sigue dependiendo del modelo y del prompt; no es una máquina de estados validad
 ## Probar con el micrófono
 
 Necesitas `uv`, una clave de la API de OpenAI con acceso al modelo elegido,
-conexión a internet y permiso de micrófono para la terminal. Los auriculares
+conexión a internet, PostgreSQL y el journal configurados como se explica
+en [Historial persistente](#historial-persistente-de-conversaciones), y permiso
+de micrófono para la terminal. Los auriculares
 ayudan a evitar que el micrófono capture la voz del agente.
 
 Desde esta carpeta:
@@ -321,3 +350,184 @@ ejecutadas por instalar dependencias o comprobar la sintaxis.
 - [Catálogo de monedas ISO 4217 usado por el adaptador](https://pypi.org/project/iso4217/).
 - [API de Twenty](https://docs.twenty.com/developers/extend/api).
 - [Function tools de LiveKit](https://docs.livekit.io/agents/logic/tools/definition/).
+
+## Historial persistente de conversaciones
+
+Cada conversación obtiene un UUID propio antes del saludo. Se guardan texto de
+ambos lados y las ocho herramientas (argumentos, fases, resultados e incertidumbre),
+sin grabar audio. No añade memoria entre llamadas ni escribe Twenty al recuperar.
+OpenAI sigue siendo Realtime directo `gpt-realtime-2.1` con `marin`; el ASR integrado
+configurable `gpt-4o-transcribe`, idioma `es`, añade consumo de transcripción.
+
+Configure `HISTORY_DATABASE_URL` con una base/usuario **exclusivos de Anita**, sin
+reutilizar credenciales o tablas Twenty, y `HISTORY_DIRECTORY` con una ruta durable
+privada. No usar `/tmp` o disco efímero para operar. El directorio se crea con modo
+0700; journals, locks, checkpoints y exportaciones con 0600. PostgreSQL debe vivir
+en red privada. No hay servidor, retención ni control de acceso productivos aprobados.
+
+Para crear el PostgreSQL de desarrollo con Docker, define en `.env.local`
+`HISTORY_POSTGRES_PASSWORD` con una contraseña exclusiva y utiliza la misma en
+`HISTORY_DATABASE_URL=postgresql://anita:CONTRASEÑA@127.0.0.1:55433/anita_history`.
+Codifica los caracteres reservados de la contraseña si la construyes como URL.
+El volumen de Compose conserva los datos al detener el contenedor; `down -v`
+los elimina. No publiques este puerto a internet.
+
+```bash
+docker compose --env-file .env.local -f compose.history.yaml up -d history-postgres
+```
+
+En el equipo de desarrollo actual ya está preparado con credenciales locales
+propias; los archivos de configuración y datos permanecen fuera de Git.
+
+```bash
+uv run python -m scripts.historial migrar
+uv run agent.py console --input-device 1 --output-device 2
+uv run python -m scripts.historial listar --limite 20 --offset 0
+uv run python -m scripts.historial ultima
+uv run python -m scripts.historial ver CONVERSATION_UUID
+mkdir -p history-exports
+uv run python -m scripts.historial exportar CONVERSATION_UUID --formato markdown --salida history-exports/historial.md
+uv run python -m scripts.historial exportar CONVERSATION_UUID --formato json --salida history-exports/historial.json
+uv run python -m scripts.historial recuperar
+uv run python -m scripts.historial purgar --antes-de 2026-01-01T00:00:00Z --confirmar
+```
+
+`migrar` aplica SQL aditivo versionado; el arranque también verifica la migración
+cuando la base está disponible. Importar módulos o pedir `--help` no abre audio,
+base ni proveedores. La captura verifica el journal antes de `session.start` y se
+suscribe antes del saludo. La consulta/exportación usa solo PostgreSQL y archivos
+locales. Los exports nunca sobrescriben un archivo existente.
+
+El callback copia campos públicos permitidos y encola sin SQL/disco/HTTP. El
+escritor usa hilo para fsync **por evento** (más fuerte que el batch propuesto),
+y commit transaccional de evento/proyección; solo compacta tras confirmar commits.
+Cada grabador tiene cola de 1000 cupos y journal pendiente de 100 MiB.
+Timeout DB 2 s, heartbeat 15 s
+y drenaje final 10 s. `HISTORY_QUEUE_LIMIT`, `HISTORY_MAX_BYTES` y
+`HISTORY_DRAIN_TIMEOUT` permiten ajustar los límites. No son capacidad de audio o
+producción medida. Ante caída DB el journal permite continuar dentro del límite;
+saturación o fallo de disco solicita cierre controlado y marca captura parcial.
+Un evento en la cola todavía es volátil: la durabilidad comienza tras fsync.
+
+Los replays usan IDs y claves de origen estables, con bloqueo exclusivo del
+journal y transacción idempotente. Nunca reejecutan tools. Un commit con respuesta
+perdida se reenvía con el mismo ID. La última línea incompleta se conserva y se
+informa; otra corrupción impide recuperar ese archivo. Los procesos activos
+conservan su lock. Para abandonar un registro se exige propietario local con PID
+comprobado inactivo; propietario remoto, PID reutilizado o evidencia insuficiente
+conserva incertidumbre. Lease vencido por sí solo nunca demuestra muerte. La CLI
+advierte sobre heartbeat vencido, captura incierta y journal local pendiente.
+
+**Cobertura:** LiveKit 1.8.13 puede convertir el parcial de un ASR fallido en final
+sin exponer el fallo como evento público. La prueba de contrato reproduce la
+superficie pública; por ello incluso un cierre normal conserva `capture=unknown`
+con razón `sdk_asr_failure_not_fully_observable`. Timeout/error conocido produce
+`partial`. `closed` describe la sesión, no acredita transcripción completa ni éxito
+comercial. Sin audio grabado no se certifica exactamente lo que se escuchó; se
+conservan interrupciones y reproducción incierta. Las fechas de habla disponibles
+priorizan la vista; cada evento conserva además el orden de recepción.
+
+El reporte final es una fuente complementaria saneada (IDs/duración/versión), sin
+serializar opciones, prompt, entorno, headers o frames. El prompt se identifica
+por SHA-256; `ANITA_CODE_REVISION` puede fijar la revisión desplegada. El saneamiento
+elimina claves sensibles y patrones de secretos; conserva PII comercial pertinente,
+no anonimiza el diálogo. Journal, historial y exports quedan fuera de Git.
+
+La purga solo afecta sesiones inactivas y crea tombstones transaccionales antes de
+borrar, para impedir que un journal antiguo resucite datos. La CLI compacta sus
+journals recuperables; backups y exportaciones externos tienen retención separada.
+No hay purga automática. Pérdida simultánea de DB y volumen local no está cubierta.
+
+Pruebas sin proveedores/audio:
+
+```bash
+uv run python -m unittest discover -s tests -v
+HISTORY_TEST_DATABASE_URL=postgresql://USUARIO:CLAVE@127.0.0.1:PUERTO/BASE_AISLADA uv run python -m unittest discover -s tests -p 'test_history_postgres.py' -v
+```
+
+Referencias del contrato: [LiveKit Data hooks](https://docs.livekit.io/testing/observability/data/),
+[eventos públicos](https://docs.livekit.io/reference/agents/events/),
+[OpenAI Realtime integrado](https://docs.livekit.io/agents/models/realtime/openai/) y
+[eventos Realtime OpenAI](https://developers.openai.com/api/reference/resources/realtime/server-events).
+Contraste de APIs con SDK/plugin instalados 1.8.13, 30 de noviembre de 2026.
+
+## Trazabilidad opcional con Langfuse
+
+El montaje y las credenciales exclusivos de desarrollo se describen en
+[Langfuse local](docs/langfuse-local.md). Active `ANITA_OBSERVABILITY_ENABLED=true`
+solo con claves del proyecto local; desactivado no inicializa SDK ni transporte.
+La inferencia continúa directamente con OpenAI y `record=False`.
+
+El UUID del historial es la sesión Langfuse. Un provider OTel por proceso recibe
+los spans nativos LiveKit; cada conversación usa contexto aislado y raíz propia.
+Las herramientas aportan resultados tipados mediante `RunContext.function_call`
+sin cambiar schemas ni ejecutar operaciones adicionales. PostgreSQL conserva el
+historial durable; Langfuse ofrece entrega best effort sin outbox ni replay.
+
+Al cerrar se drena primero el historial y después se redacta una copia reconciliada.
+El redactor local fija spaCy 3.8.11/es_core_news_sm 3.8.0; corre en subproceso
+terminable con presupuesto de tres segundos. Reglas estructurales, presentación,
+finca y contacto dictado complementan NER. La política `2` sustituye identidades,
+contactos y coordenadas de forma selectiva: conserva saludos, consultas, cantidades,
+títulos comerciales y valores nulos/vacíos. Ante incertidumbre se omite el segmento
+o campo afectado; ante fallo del redactor no se publica contenido. Nunca se utiliza
+texto original como alternativa. La proyección sigue
+siendo seudonimizada: la aceptación cubre fixtures, no garantiza anonimización.
+No se importan conversaciones anteriores ni se exporta audio.
+
+Límites de esta entrega: 128 items/tools por conversación (40.000 caracteres por
+entrada y 6 MiB por snapshot), dos proyecciones concurrentes; cola del SDK 2.048
+spans con batch 64 e intervalo 1 s, HTTP 2 s sin reintentos ni redirecciones,
+presupuesto de cierre de observabilidad 5 s. El cierre espera contadores por
+UUID y expira lo pendiente; evita force_flush y sus hilos no cancelables. Los
+lotes se dividen por conversación y tamaño serializado (2 MiB). El filtro final inspecciona el protobuf
+completo y elimina recursos/scopes, eventos, links, texto de errores y atributos
+fuera de allowlist. Los costes no se calculan; Realtime conserva métricas nativas
+sin sumar aliases de tokens y descarta latencias negativas/no disponibles.
+
+`observability` en metadata del historial muestra sesión/traza, versión de
+política, contenido omitido/redactado/parcial y códigos de degradación.
+`export=unverified` significa que no se comprobó la ingestión por sesión; ni el
+encolado ni una aceptación HTTP prueban presencia en UI. Las consultas y exportaciones de
+`scripts.historial` muestran las referencias aun con Langfuse detenido. La purga
+PostgreSQL no borra Langfuse: consulte el procedimiento separado del montaje.
+
+Las métricas proceden de `RealtimeModelMetrics` de LiveKit: TTFT se expresa en
+segundos (`gen_ai.response.time_to_first_chunk`) y el inicio de generación en UTC
+(`completion_start_time`). Los subtotales de modalidad y razonamiento se conservan
+como `anita.usage.*`, fuera de las categorías que Langfuse suma. La caché es
+subconjunto de entrada. Las copias de diálogo son spans instantáneos. Las inferencias
+Realtime y tools nativas se difieren hasta el cierre y se publican una sola vez,
+con los mismos IDs, padre, tiempos y métricas; la herramienta incorpora argumentos
+originales estructurados y resultado tipado redactados. Se preservan campos omitidos,
+`null`, cadenas vacías y tipos, sin completar defaults en el input observado.
+
+`Messages` recibe mensajes OpenAI con `role`/`content`, `assistant.tool_calls` y
+resultados `tool` correlacionados por call ID. Cada generación sigue representando
+una inferencia real: su IO es **conversación observada**, identificado con
+`anita.io.source=observed_conversation` y
+`anita.io.limitation=realtime_provider_context_not_captured`. No es una copia del
+request/contexto del servidor Realtime: audio, instrucciones y estado exacto del
+proveedor no están disponibles. El mensaje del asistente se enlaza mediante
+`ChatMessage.metrics.provider_request_ids` y `gen_ai.response.id`; una tool se
+enlaza solo a la única inferencia activa bajo el mismo padre OTel cuando empezó.
+Los contextos previos incluyen llamadas/resultados observados, en orden temporal.
+
+La raíz conserva además la conversación observada en Output para Preview; su
+Input contiene solo la metadata fija de procedencia/alcance del snapshot, para
+evitar duplicar el diálogo. Si falta un enlace
+fiable, `orphan_assistant_messages`/`orphan_tools` y `native_association_missing`
+marcan contenido parcial: el respaldo de la raíz no acredita una vista Messages
+completa. No se inventan generaciones ni asociaciones por proximidad temporal.
+Una tool sin ejecución nativa comprobada queda como copia SPAN, sin contar otra
+invocación. El límite adicional de 128 snapshots nativos se diagnostica si desborda.
+
+Reingestión comprobada en Langfuse 4.90.0: al enviar deliberadamente dos veces un
+mismo lote ficticio de dos spans, la API v2 mostró primero cuatro filas con los
+mismos dos IDs. Una consulta posterior, 70 segundos después del inicio del fixture,
+mostró dos filas, una por ID. Se observó deduplicación eventual en este montaje;
+los IDs deterministas sirven para correlacionar y no garantizan deduplicación
+inmediata ni entrega exactamente una vez. Durante esa ventana, sumar filas puede
+duplicar temporalmente invocaciones o consumo. Anita mantiene un solo intento de
+transporte, sin reenvío automático, backfill ni nuevo outbox. Un replay manual no
+es una operación inocua para los contadores.

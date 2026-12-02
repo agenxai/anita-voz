@@ -8,9 +8,16 @@ dependencies = [
     "python-dotenv>=1.1,<2",
     "phonenumbers>=9,<10",
     "iso4217>=1.16,<2",
+    "psycopg[binary,pool]>=3.2,<4",
+    "langfuse==5.2.0",
+    "spacy==3.8.11",
+    "es-core-news-sm",
 ]
 
 [tool.uv]
 package = false
 # La plantilla oficial evita yarl 1.24.1: carece de ruedas para Python 3.11+.
 constraint-dependencies = ["yarl<1.24"]
+
+[tool.uv.sources]
+es-core-news-sm = { url = "https://github.com/explosion/spacy-models/releases/download/es_core_news_sm-3.8.0/es_core_news_sm-3.8.0-py3-none-any.whl" }
