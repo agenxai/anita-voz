@@ -11,6 +11,7 @@ async def room_entrypoint(ctx):
     from anita.assistant import Anita,create_session,prepare_history,on_session_end,_histories
     from anita.prompts import GREETING_INSTRUCTIONS
     settings=RoomSettings.load();control=Control(settings.database_url)
+    lease=None
     session=None;observation=None;tokens=None;watch=None;claim=None;transport=None
     try:
         await control.open();await control.initialize()
@@ -28,6 +29,8 @@ async def room_entrypoint(ctx):
             from anita.rooms.sip import SIPSettings,identify
             from anita.rooms.livekit import Transport
             from anita.rooms.admission import available_capacity
+            from anita.rooms.maintenance import admission
+            lease=admission();lease.__enter__()
             sip_settings=SIPSettings.load();transport=Transport(settings)
             identity=await identify(ctx,transport,sip_settings)
             claim=await control.adopt_sip(identity,ctx.job.id,available_capacity(settings))
@@ -80,10 +83,13 @@ async def room_entrypoint(ctx):
         if claim:await control.end(cid)
         raise
     finally:
-        if watch:
-            watch.cancel()
-            await asyncio.gather(watch,return_exceptions=True)
-        if observation and tokens:observation.deactivate(tokens)
-        if claim:await on_session_end(ctx)
-        if transport:await transport.close()
-        await control.close()
+        try:
+            if watch:
+                watch.cancel()
+                await asyncio.gather(watch,return_exceptions=True)
+            if observation and tokens:observation.deactivate(tokens)
+            if claim:await on_session_end(ctx)
+            if transport:await transport.close()
+            await control.close()
+        finally:
+            if lease is not None:lease.__exit__(None,None,None)

@@ -480,3 +480,39 @@ Ver `docs/sip-local.md` y `docs/telefonia-vps.md` para límites/operación.
 Regresión del implementador:244/244 sin skips con PostgreSQL aislado,29.595s;
 lock/compileall/diff correctos. Log privado ignorado `sip-full-suite.log`.
 La revisión independiente y la aceptación externa siguen separadas.
+
+## Langfuse público · implementación local
+
+El addon y su operación se documentan en `docs/langfuse-publico.md`.
+Pruebas dirigidas: `python -m unittest tests.test_langfuse_publico tests.test_sip_infra -v`.
+Incluyen coordinación entre procesos reales con admisión pausada antes de fila,
+exclusión de mantenimiento, gate ajeno y fallo conservador, además de overlay,
+drift, opt-in exacto y colisión DNS sin escrituras. NGINX fijado validado con
+`-t` real como UID101, raíz readonly y todos los temp paths en tmpfs. Sin DNS,
+deploy, llamadas o publicación desde el implementador. Aceptación externa,
+PostgreSQL/regresión completa y comprobación del audio corresponden al principal;
+no inferirlas de estos checks. Evidencias reales permanecen privadas e ignoradas.
+
+
+### Aceptación independiente del acceso público
+
+287/287 tests sin skips, PG exclusivo55432 y test Docker real habilitado;29.194s.
+Lock/compileall/diff y escaneo229 archivos/37 valores de credenciales correctos.
+Dos revisiones quick corrigieron coordinación de admisiones/renovación, ingesta
+pública, web gate, readiness, estado de recuperación y tmpfs Compose.
+
+Login HTTPS/cookie segura y denegación anónima comprobados desde Internet;
+registro público desactivado. Dos grabaciones PSTN anteriores verificadas por
+hash y Range, sin mover objetos; medio de tonos nuevo publicado automáticamente
+con raíz/sesión/padre correctos. Firmas inválidas/expiradas, métodos/prefijos y
+CORS ajenos denegados. Rollback, reaplicación del addon y del instalador privado
+comprobados en VPS sin reiniciar Agent/SIP/Server/Egress/Traefik ni almacenes.
+Nueve puertos TCP privados inaccesibles. Estado final público habilitado y gate
+retirado; datos/credenciales conservados. Sin nueva llamada humana o carga.
+Una solicitud de medios agotó el límite30s de verificación; la nueva ejecución
+con90s verificó los11.2MB en28.683s con hash íntegro, sin cambio del producto.
+
+Evidencias privadas ignoradas: `langfuse-publico/{external-proof,tls-proof,dns-proof,secret-scan}.json`,
+`langfuse-publico/regression-compose-final.log` y
+`sip-root-vps/public-langfuse-{new-media,ops-proof}.stdout`.
+No incluyen audio ni diálogo; no versionar reportes ni credenciales.

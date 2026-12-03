@@ -36,6 +36,14 @@ def application(control,transport,service,settings):
         if not row or row.get('origin','web')!='web':raise web.HTTPNotFound()
         return row
     async def create(request):
+        from anita.rooms.maintenance import admission
+        try:
+            with admission():
+                return await create_admitted(request)
+        except ValueError as error:
+            if str(error)=='sip_draining':raise web.HTTPServiceUnavailable() from None
+            raise
+    async def create_admitted(request):
         row=await control.create(request.headers['X-Anita-Owner'],identifier(request.headers.get('Idempotency-Key','')))
         if row['state']=='preparing' and not row['room_intent']:
             try:

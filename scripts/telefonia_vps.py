@@ -131,6 +131,9 @@ def validate(directory):
     for name in ('runtime.env','compose.env','server.yaml','egress.yaml','sip.yaml','s3.json','prerequisites.json'):private_file(directory/name)
     server=json.loads((directory/'server.yaml').read_text())
     if server['bind_addresses']!=['127.0.0.1'] or server['rtc']['node_ip']!='127.0.0.1':raise ValueError('telephony_control_public')
+    if inventory.get('langfuse_publico') or (directory/'langfuse-publico/inventory.json').exists():
+        from scripts.langfuse_publico import overlay
+        overlay(directory)
     return inventory
 
 
@@ -144,8 +147,9 @@ def command(args,*,timeout=30,capture=False):
 
 
 def compose(directory,*args,timeout=60,capture=False):
+    from scripts.langfuse_publico import overlay
     return command(['docker','compose','--project-name',PROJECT,'--env-file',directory/'compose.env',
-        '-f',directory/'compose.yaml',*args],timeout=timeout,capture=capture)
+        '-f',directory/'compose.yaml',*overlay(directory),*args],timeout=timeout,capture=capture)
 
 
 def verify_resource_labels(labels,instance):
@@ -411,6 +415,12 @@ def sip_serve(directory):
 
 
 def drain_restart(directory,staged):
+    from anita.rooms.maintenance import maintenance
+    with maintenance(DATA/'sip-draining'):
+        return _drain_restart(directory,staged)
+
+
+def _drain_restart(directory,staged):
     require_host(directory);inventory=validate(directory)
     lineage=directory/'acme/live'/inventory['host']
     if staged.absolute()==lineage:
@@ -422,7 +432,7 @@ def drain_restart(directory,staged):
             with os.fdopen(fd,'wb') as file:file.write(source.read_bytes())
         staged=target
     check_certificate(staged,inventory['host'])
-    gate=DATA/'sip-draining';gate.touch(mode=0o600,exist_ok=True)
+    gate=DATA/'sip-draining'
     # Dedicated systemd ExecStop sends SIGTERM, waits without Docker's kill timer.
     # On drain failure leave old loaded cert + gate untouched, with no forced kill.
     verify_units(directory,['anita-sip.service'])
@@ -452,7 +462,7 @@ def drain_restart(directory,staged):
         # Keep current/previous intact for an explicit drained retry. The new
         # process may still be running: replacing files would not roll it back.
         raise RuntimeError('telephony_restart_failed_manual_drained_rollback_required') from None
-    gate.unlink(missing_ok=True)
+
 
 
 def renew(directory):

@@ -30,7 +30,9 @@ class RoomSettings:
         if urlsplit(url).hostname not in ('localhost','127.0.0.1'): raise ValueError('rooms_local_only')
         media_origin=os.getenv('ANITA_ROOMS_MEDIA_ORIGIN','http://localhost:9090')
         parsed=urlsplit(media_origin)
-        if (parsed.scheme!='http' or parsed.hostname not in ('localhost','127.0.0.1') or
+        public=(media_origin=='https://langfuse-media.agenxai.co' and
+                os.getenv('ANITA_ROOMS_PUBLIC_MEDIA_ENABLED')=='true')
+        if not public and (parsed.scheme!='http' or parsed.hostname not in ('localhost','127.0.0.1') or
             parsed.username or parsed.password or parsed.query or parsed.fragment or parsed.path or
             parsed.port not in (9090,19090)):
             raise ValueError('rooms_media_origin_invalid')

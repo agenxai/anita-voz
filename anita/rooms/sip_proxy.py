@@ -98,7 +98,10 @@ def application(control,transport,settings):
             await asyncio.wait_for(slots.acquire(),.1)
         except TimeoutError:return web.Response(status=503)
         downstream=None
+        lease=None
         try:
+            from anita.rooms.maintenance import admission
+            lease=admission();lease.__enter__()
             async with asyncio.timeout(15):await ensure_room(control,transport,claims,key)
             base=settings.url.replace('ws://','http://',1).replace('wss://','https://',1).rstrip('/')
             url=base+request.path
@@ -134,6 +137,8 @@ def application(control,transport,settings):
             if downstream is not None and downstream.prepared:
                 await downstream.close();return downstream
             return web.Response(status=503,headers={'X-Anita-SIP-Error':'sip_join_unavailable'})
-        finally:slots.release()
+        finally:
+            if lease is not None:lease.__exit__(None,None,None)
+            slots.release()
     app.router.add_route('*','/{tail:.*}',handle)
     return app
