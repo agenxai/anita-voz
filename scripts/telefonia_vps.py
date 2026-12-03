@@ -255,6 +255,8 @@ async def configure_public_sip(directory,did):
     namespace=inventory.setdefault('sip_namespace',secrets.token_hex(16));atomic_json(directory/'inventory.json',inventory)
     name='anita-public-'+namespace;marker='anita-public-owner:'+namespace
     env=dotenv_values(directory/'runtime.env')
+    from scripts.langfuse_users_vps import tracking
+    user_tracking=tracking(inventory,env)
     async with api.LiveKitAPI(env['LIVEKIT_URL'],env['LIVEKIT_API_KEY'],env['LIVEKIT_API_SECRET']) as client:
         trunks=(await client.sip.list_inbound_trunk(sip.ListSIPInboundTrunkRequest())).items
         rules=(await client.sip.list_dispatch_rule(sip.ListSIPDispatchRuleRequest())).items
@@ -277,14 +279,14 @@ async def configure_public_sip(directory,did):
         if owned:
             rule=owned[0]
             if inventory.get('sip_rule_id') not in (None,rule.sip_dispatch_rule_id):raise ValueError('telephony_public_rule_identity_changed')
-            if (list(rule.trunk_ids)!=[trunk.sip_trunk_id] or not rule.hide_phone_number or
+            if (list(rule.trunk_ids)!=[trunk.sip_trunk_id] or rule.hide_phone_number != (not user_tracking) or
                 rule.media_encryption!=sip.SIP_MEDIA_ENCRYPT_REQUIRE or
                 rule.rule.dispatch_rule_individual.room_prefix!='anita-sip-' or len(rule.room_config.agents)!=1 or
                 rule.room_config.agents[0].agent_name!='anita-voz'):raise ValueError('telephony_public_rule_drift')
         else:
             if inventory.get('sip_rule_id'):raise ValueError('telephony_public_rule_missing')
             rule=await client.sip.create_dispatch_rule(sip.CreateSIPDispatchRuleRequest(dispatch_rule=sip.SIPDispatchRuleInfo(
-                name=name,metadata=marker,trunk_ids=[trunk.sip_trunk_id],hide_phone_number=True,
+                name=name,metadata=marker,trunk_ids=[trunk.sip_trunk_id],hide_phone_number=not user_tracking,
                 media_encryption=sip.SIP_MEDIA_ENCRYPT_REQUIRE,
                 rule=sip.SIPDispatchRule(dispatch_rule_individual=sip.SIPDispatchRuleIndividual(room_prefix='anita-sip-')),
                 room_config=room.RoomConfiguration(agents=[agent_dispatch.RoomAgentDispatch(agent_name='anita-voz')]))))

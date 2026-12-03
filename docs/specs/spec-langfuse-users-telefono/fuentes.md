@@ -11,6 +11,9 @@
 - [Langfuse: OTel y atributos](https://langfuse.com/integrations/native/opentelemetry):
   user.id y langfuse.user.id mapean a userId; propagar a todas las observaciones,
   no solo la raíz. No enviar datos personales en baggage a otros proveedores.
+- [Código de ingesta Langfuse4.90.0](https://github.com/langfuse/langfuse/blob/v4.90.0/packages/shared/src/server/otel/OtelIngestionProcessor.ts):
+  el catch-all de atributos incluye user.id y admite metadata explícita que lo
+  sustituye. Contrastado por el principal con ingesta real de ambas variantes.
 - SDK instalado: langfuse5.2.0 `_client/attributes.py` define user.id;
   `api/observations/client.py` documenta userId bajo fields basic.
 - Código base: SIP autentica antes de usar datos, filtro final actualmente elimina

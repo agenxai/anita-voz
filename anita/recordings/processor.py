@@ -82,14 +82,16 @@ class Processor:
                         manifest.delivery='uploaded';await self.save(manifest)
                         await self.cancelled(manifest)
                         # Verify original root again immediately before publishing.
-                        await self.media.trace(manifest)
+                        root=await self.media.trace(manifest)
+                        from anita.phone import normalize_phone
+                        user_id=normalize_phone((root or {}).get('userId'))
                         if not manifest.delivery_ended_at:
                             manifest.delivery_ended_at=time.time()
                             await self.save(manifest)
-                        await self.media.publish(manifest)
+                        await self.media.publish(manifest,**({'user_id':user_id} if user_id else {}))
                         manifest.delivery='published';await self.save(manifest)
                         await self.cancelled(manifest)
-                        await self.media.verify_observation(manifest)
+                        await self.media.verify_observation(manifest,**({'user_id':user_id} if user_id else {}))
                         manifest.delivery='verified';manifest.verified=True
                         manifest.delivery_error='none'
                 except asyncio.CancelledError:

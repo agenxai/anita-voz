@@ -3,14 +3,14 @@ title: Users de Langfuse por teléfono de origen entrante
 type: feature
 ticket: ''
 created: 2026-12-03
-status: draft
+status: built
 baseline_revision: 8a16aacc4f82235dd82667112e1abcea419a0985
 route: full
 route_source: auto
 risk: high
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context:
   - sesion2-agentes-voz/agente-python/docs/specs/spec-langfuse-users-telefono/SPEC.md
@@ -77,15 +77,15 @@ Rutas relativas al producto `sesion2-agentes-voz/agente-python/`.
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `anita/config.py`, `.env.example`, `anita/rooms/{sip,session}.py`, `anita/assistant.py`:
+- [x] `anita/config.py`, `.env.example`, `anita/rooms/{sip,session}.py`, `anita/assistant.py`:
   flag/origen/normalización y paso privado; testear matriz con números ficticios.
-- [ ] `anita/observability/{runtime,projection}.py`, `integrations/langfuse.py`:
+- [x] `anita/observability/{runtime,projection}.py`, `integrations/langfuse.py`:
   user.id autorizado por CID en raíz/nativos/proyección; bloquear otros canales.
-- [ ] `anita/integrations/langfuse_media.py`, `recordings/{processor,purge}.py`:
+- [x] `anita/integrations/langfuse_media.py`, `recordings/{processor,purge}.py`:
   audio/reintentos/retirada toman usuario de raíz sin persistirlo; verificar API.
-- [ ] `scripts/{telefonia_vps,langfuse_users_vps}.py`: opt-in/reapply, snapshot bajo
+- [x] `scripts/{telefonia_vps,langfuse_users_vps}.py`: opt-in/reapply, snapshot bajo
   lock, regla propia/flag, reinicio agente/publicador en idle y rollback seguros.
-- [ ] `tests/test_langfuse_users.py`, regresiones SIP/Langfuse/audio/operación,
+- [x] `tests/test_langfuse_users.py`, regresiones SIP/Langfuse/audio/operación,
   `docs/langfuse-users.md` y política/specs anteriores: pruebas, excepción concreta,
   operación y evidencia saneada. Principal valida API/UI y activación remota.
 
@@ -101,13 +101,42 @@ Rutas relativas al producto `sesion2-agentes-voz/agente-python/`.
 
 ## Implementation Notes
 
+Plan aprobado por el usuario; GPT-6.1 Sol implementó y el principal verificó con
+feedback. Regresión final: 317 tests correctos, sin omisiones, con PostgreSQL
+exclusivo y Docker; lock/frozen/compileall/diff y escaneo de claves correctos.
+Pruebas reales de ingesta con tareas superpuestas comprobaron igualdad de usuario,
+sesiones distintas, ausencia y otro origen separado. Dos llamadas SIP ficticias
+usaron Realtime/Eleven/Egress reales y CRM en memoria: diálogo, tres tools y cinco
+generaciones por llamada, audio finalized/verified automático; el publicador de
+fixture se reinició antes de entregar la primera grabación. Dos audios legacy
+sin usuario siguieron verificándose. Users se comprobó visualmente.
+
+Activación VPS de 13 archivos selectivos con hashes revisados y mismo gate:
+enable, reapply del endpoint, rollback completo de código/configuración y
+reactivación listos; transportes/almacenes y credenciales de aplicación intactos.
+U12 también pasó: el usuario completó dos llamadas PSTN desde el mismo teléfono;
+API confirmó mismo userId, UUID distintos, cierre sip_bye/closed/synced y ambos
+audios finalized/verified sin comando manual. Número, diálogo y grabaciones
+humanas permanecen fuera de Git. Evidencia privada en
+`verificaciones/langfuse-users-principal/`; resumen en la validación de la spec.
+Sin trabajo diferido de esta funcionalidad; sin push ni PR automáticos.
+
 ## Plan Change Log
 
 ## Review Triage Log
 
+| Hallazgo | Veredicto y ruta | Evidencia |
+|---|---|---|
+| Q1 · validación de snapshot retiene gate sin mutación | medium · patch · corregido | `change` propagaba la excepción de preflight por `maintenance`; `SIPSettings.load` rechaza nuevas llamadas. Corrección comprobada: liberar gate propio antes de comunicar rechazo previo a mutación y conservarlo ante recuperación incierta; snapshots inexistentes/fuera de alcance no llaman API ni bloquean admisión. |
+| P1 · espejo de user.id en metadata | high · patch · corregido | Ingesta real4.90 copió user.id y ambos alias a metadata. Blob técnico generado tras allowlist sobrescribe solo el catch-all; prueba real confirmó teléfono únicamente en userId. |
+| P2 · ausencia de usuario como string vacío | high · patch · corregido | API real devuelve userId vacío; comparación previa con None rompía audio web/legacy. Verificador admite solo missing/null/vacío si no hay usuario esperado y exige igualdad exacta en llamadas identificadas. |
+| P3 · firma incorrecta del SDK al actualizar regla | high · patch · corregido | Prueba SIP real produjo TypeError antes de mutar. Corregida a update_dispatch_rule(rule_id, rule); test usa autospec del servicio instalado. |
+
 ## Design Notes
 
-Usar `user.id` canónico del SDK5.2.0, por comprobar contra ingesta4.90.0; no dosalias.
+Usar `user.id` canónico del SDK5.2.0, comprobado contra ingesta4.90.0; no dosalias.
+Generar metadata.attributes técnico después del filtro para suprimir el espejo
+del teléfono que crea el backend4.90. No aceptar metadata arbitraria del span.
 Normalizar solo prefijo explícito+/00 y separadores acotados, resultado
 `\+[1-9][0-9]{6,14}`; no inferir país. Un número no verifica al abonado.
 La regla actual oculta origen: activar implica hide=false. LiveKit individual

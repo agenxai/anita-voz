@@ -43,6 +43,7 @@ class SIPIdentity:
     room_sid: str
     dispatch_id: str
     transport_key: str
+    caller_id: str | None = field(default=None,repr=False)
 
 
 def authenticate(settings,room,participants,dispatches,job):
@@ -61,7 +62,8 @@ def authenticate(settings,room,participants,dispatches,job):
     # API results, not user supplied job.metadata, bind this job to its native room.
     if len(matching)!=1:raise SIPRejected('sip_dispatch_mismatch')
     key=hashlib.sha256(('sip\0'+trunk+'\0'+rule+'\0'+call).encode()).hexdigest()
-    return SIPIdentity(room.name,p.identity,room.sid,job.dispatch_id,key)
+    from anita.phone import normalize_phone
+    return SIPIdentity(room.name,p.identity,room.sid,job.dispatch_id,key,normalize_phone(attrs.get('sip.phoneNumber')))
 
 
 async def identify(ctx,transport,settings):

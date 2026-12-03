@@ -1,6 +1,6 @@
 # Users de Langfuse por número de origen telefónico
 
-Estado: especificación preparada; pendiente del checkpoint del plan antes de código.
+Estado: implementada, revisada, activada en VPS y validada con dos llamadas PSTN humanas.
 Fecha: 3 de diciembre de 2026.
 Rama: `feat/langfuse-users-telefono`.
 Base: `8a16aacc4f82235dd82667112e1abcea419a0985` (`origin/develop`, PR#8 fusionado).
@@ -18,7 +18,7 @@ Resultado: dos llamadas desde el mismo número aparecen bajo un mismo usuario,
 con sesiones/conversaciones distintas; otro número aparece separado. Cada llamada
 conserva sus mensajes, inferencias, herramientas y grabación.
 
-## Hechos comprobados
+## Estado base comprobado al preparar la spec
 
 - PR#8 está fusionado en develop. El árbol nuevo parte de esa revisión, sin
   cambiar el agente activo. LiveKit Agents/plugin Eleven1.8.13 y Langfuse

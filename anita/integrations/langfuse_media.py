@@ -30,7 +30,7 @@ def token(media_id):
     return '@@@langfuseMedia:type=audio/wav|id='+media_id+'|source=file@@@'
 
 
-def recording_payload(manifest,*,removed=False,started=None):
+def recording_payload(manifest,*,removed=False,started=None,user_id=None):
     """Construct fresh protobuf with a fixed schema, no input from general metadata."""
     manifest.validate()
     request=ExportTraceServiceRequest()
@@ -47,6 +47,8 @@ def recording_payload(manifest,*,removed=False,started=None):
         'anita.conversation_id':manifest.conversation_id,
         'langfuse.observation.output':json.dumps({'recording':'removed'} if removed else {'recording':token(manifest.media_id)},separators=(',',':')),
         'langfuse.observation.metadata':json.dumps({
+            # Override Langfuse 4.90's catch-all attribute mirror (contains user.id).
+            'attributes':{},
             'recording_id':manifest.recording_id,'capture':manifest.capture,
             'cause':manifest.cause,'capture_started_at':manifest.started_at,'capture_ended_at':manifest.ended_at,
             'duration_seconds':manifest.duration,'channels':{'0':'user','1':'anita'},
@@ -54,6 +56,9 @@ def recording_payload(manifest,*,removed=False,started=None):
             'source':manifest.source,'original_private_audio':True,'acoustic_coverage':'not_certified',
             'interruptions':manifest.interruptions,'removed':removed},separators=(',',':')),
     }
+    from anita.phone import normalize_phone
+    user_id=normalize_phone(user_id)
+    if user_id: attrs['user.id']=user_id
     for key,value in attrs.items():
         span.attributes.append(KeyValue(key=key,value=AnyValue(string_value=value)))
     return request.SerializeToString()
@@ -151,8 +156,8 @@ class LangfuseMedia:
         if total!=manifest.size or digest.hexdigest()!=manifest.sha256:
             raise MediaError('download_hash_mismatch')
 
-    async def publish(self,manifest,*,removed=False,started=None):
-        payload=recording_payload(manifest,removed=removed,started=started)
+    async def publish(self,manifest,*,removed=False,started=None,user_id=None):
+        payload=recording_payload(manifest,removed=removed,started=started,user_id=user_id)
         # This endpoint is deliberately independent of the normal runtime registration.
         try:
             async with self.client.post(self.base+'/api/public/otel/v1/traces',auth=self.auth,data=payload,
@@ -162,13 +167,19 @@ class LangfuseMedia:
         except MediaError: raise
         except Exception: raise MediaError('publication_unavailable') from None
 
-    async def verify_observation(self,manifest,*,removed=False):
+    async def verify_observation(self,manifest,*,removed=False,user_id=None):
         response=await self.request('GET','v2/observations',params={
             'traceId':manifest.trace_id,'name':'anita.recording','limit':'1000','fields':'core,basic,io'})
         result=next((o for o in response.get('data',[]) if o.get('id')==manifest.observation_id),{})
         expected={'recording':'removed'} if removed else {'recording':token(manifest.media_id)}
         if result.get('id')!=manifest.observation_id or result.get('traceId')!=manifest.trace_id or result.get('parentObservationId')!=manifest.parent_span_id or result.get('type')!='SPAN' or result.get('name')!='anita.recording':
             raise MediaError('observation_not_verified')
+        from anita.phone import normalize_phone
+        expected_user=normalize_phone(user_id)
+        actual_user=result.get('userId')
+        if ((user_id not in (None,'') and expected_user is None) or
+            (actual_user not in (None,'') if expected_user is None else actual_user!=expected_user)):
+            raise MediaError('observation_user_mismatch')
         output=result.get('output')
         if isinstance(output,str):
             try: output=json.loads(output)
