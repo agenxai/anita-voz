@@ -59,9 +59,8 @@ están en `validacion.md`. UI privada por forwards SSH13000+19090.
   recuperada, hashes/tamaño y correlaciones root/session/padre verificados; audio
   estéreo16kHz14.18125s. Detalle de resultados en `validacion.md`.
 - Fixture temporal retirado y runtime real restituido; agente registrado/health200.
-  Twilio apply de activación terminó0 y verificó la nueva ruta. La primera PSTN humana está confirmada; la segunda
-  permanece pendiente; fuentes documentales y sondas sintéticas no la
-  sustituyen.
+  Twilio apply de activación terminó0 y verificó la nueva ruta. Las dos llamadas PSTN humanas fueron confirmadas y verificadas; fuentes
+  documentales y sondas sintéticas se mantienen como evidencias distintas.
 
 
 ## Primera llamada PSTN humana y regresión final
@@ -72,9 +71,17 @@ límite ASR ya documentado:7turnos (3usuario/4asistente),4inferencias con IO y0t
 Audio de45.1610625s `finalized/verified`, dos canales16kHz; descarga/hash y
 session/padre exactos comprobados. No hubo publicación manual ni reinicio.
 No se publican identificadores, teléfono, diálogo ni datos personales.
-La segunda llamada humana fue solicitada y permanece pendiente; no declarar
-aceptada la repetición todavía.
+La repetición quedó aceptada tras la segunda llamada humana, según la evidencia
+de cierre incluida a continuación.
 
 Regresión final del principal:276/276tests,27.408s,0skips con PostgreSQL real;
 uv lock, compile y diff correctos. El flag de renovación sin espera aleatoria
 ya está instalado en el VPS con hash verificado, sin reiniciar servicios.
+
+
+## Cierre de aceptación telefónica — 2 de diciembre de 2026
+
+La confirmación humana y la comprobación independiente de ambas llamadas
+acreditan la repetición telefónica V15 del piloto. Son evidencias ejecutadas;
+las fuentes documentales anteriores explican el diseño. Véanse los resultados
+en [validación](validacion.md#cierre-de-aceptación-telefónica--2-de-diciembre-de-2026).

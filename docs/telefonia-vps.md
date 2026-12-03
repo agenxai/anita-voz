@@ -2,7 +2,8 @@
 
 El principal desplegó el stack aislado completo en el VPS, con DNS-only,
 certificado público y trunk Secure creados. El número ya está asociado al nuevo trunk Secure mediante el helper con
-verificación de ruta; el snapshot original se conserva. La primera llamada PSTN humana está confirmada; la repetición sigue pendiente.
+verificación de ruta; el snapshot original se conserva. Las dos llamadas PSTN humanas consecutivas están confirmadas y verificadas;
+el audio de ambas se publicó automáticamente.
 La UI permanece privada mediante forwards SSH13000+19090. Los helpers no ejecutan
 SSH; Traefik80/443 y SSH22 se conservan.
 
@@ -216,7 +217,8 @@ El fixture temporal fue retirado íntegramente (unidad/trunk/regla/ACL); runtime
 restaurado únicamente con allowlist real. El agente de producción está registrado
 y su health privado8081 responde200. `apply --activate-number` terminó con código0
 y ruta verificada hacia el nuevo Secure trunk; snapshot anterior conservado.
-La primera llamada PSTN humana fue confirmada; falta repetirla sin reiniciar.
+Las dos llamadas PSTN humanas consecutivas fueron confirmadas y verificadas,
+sin reiniciar los servicios.
 
 
 ## Primera llamada PSTN humana y regresión final
@@ -227,9 +229,18 @@ límite ASR ya documentado:7turnos (3usuario/4asistente),4inferencias con IO y0t
 Audio de45.1610625s `finalized/verified`, dos canales16kHz; descarga/hash y
 session/padre exactos comprobados. No hubo publicación manual ni reinicio.
 No se publican identificadores, teléfono, diálogo ni datos personales.
-La segunda llamada humana fue solicitada y permanece pendiente; no declarar
-aceptada la repetición todavía.
+La repetición quedó aceptada tras la segunda llamada humana, según la evidencia
+de cierre incluida a continuación.
 
 Regresión final del principal:276/276tests,27.408s,0skips con PostgreSQL real;
 uv lock, compile y diff correctos. El flag de renovación sin espera aleatoria
 ya está instalado en el VPS con hash verificado, sin reiniciar servicios.
+
+
+## Cierre de aceptación telefónica — 2 de diciembre de 2026
+
+Dos llamadas humanas consecutivas confirmadas y verificadas: conversación,
+colgado remoto y publicación automática de audio en trazas independientes.
+El agente, SIP y el publicador conservaron sus procesos. La segunda llamada
+incluyó cuatro ejecuciones de herramientas con inputs y resultados visibles.
+Resultados y alcance en [validación](specs/epic-telefonia-sip-cloudflare/validacion.md#cierre-de-aceptación-telefónica--2-de-diciembre-de-2026).

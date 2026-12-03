@@ -1,14 +1,15 @@
 # Validación requerida — SIP
 
-Estado: implementación y verificación en curso. El principal ejecutó un fixture
+Estado: piloto implementado y validado con dos llamadas PSTN humanas consecutivas.
+El principal ejecutó un fixture
 SIP real aislado el2dediciembre: INVITE/Digest, RTP bidireccional y BYE
 confirmado, control cerrado con causa sip_bye, historial cerrado (7turnos,
 3tools), captura finalized y entrega verified. Esto acredita ese recorrido local,
 no toda la matriz. La comprobación independiente de API/hash/canales e IO pasó. La prueba de
 dos SIP+web simultáneas y JWT web anterior también pasó. El stack VPS ya está
 desplegado; TLS/SRTP, renovación staging con llamada activa y backup real pasaron.
-El número está asociado al Secure trunk nuevo; primera PSTN humana confirmada,
-segunda llamada pendiente.
+El número está asociado al Secure trunk nuevo; ambas llamadas PSTN humanas
+consecutivas fueron confirmadas y verificadas.
 El subagente implementa; el principal inspecciona y ejecuta pruebas independientes.
 Cada evidencia distingue transporte real, adaptadores simulados y pruebas pendientes.
 
@@ -59,8 +60,8 @@ aclaración del usuario; no se descarta como evolución opcional.
   todaV14–V18. El corte posterior del principal ya asoció el número al Secure trunk nuevo,
   con verificación de ruta y snapshot original conservado.
 
-Pendientes materiales: segunda llamada PSTN humana por operador; cualquier escenario de la matriz sin evidencia explícita permanece
-pendiente. UI privada mediante forwards SSH13000+19090. Concurrencia, colgado local, privacidad spawn y JWT anterior ya
+Aceptación telefónica V15 completada con dos llamadas humanas consecutivas.
+Cualquier escenario de la matriz sin evidencia explícita permanece sin acreditar. UI privada mediante forwards SSH13000+19090. Concurrencia, colgado local, privacidad spawn y JWT anterior ya
 tienen las evidencias independientes detalladas a continuación; los tests de
 fallos no acreditan por sí solos todos los fallos de red pública.
 
@@ -145,8 +146,8 @@ Fixture temporal retirado íntegramente: unidad, trunk, regla y ACL temporal.
 Runtime restituido solo a allowlist real; agente de producción registrado y
 health privado8081 HTTP200. Helper Twilio `apply --activate-number` terminó0 y
 verificó ruta: número asociado al Secure trunk nuevo, snapshot original conservado.
-La primera PSTN humana ya está confirmada; V15 aún requiere la segunda llamada
-solicitada, sin reiniciar. No se infiere repetición de una sola llamada exitosa.
+Las dos llamadas PSTN humanas consecutivas fueron confirmadas y verificadas
+sin reiniciar los servicios. V15 queda aceptado para este piloto.
 
 
 ## Primera llamada PSTN humana y regresión final
@@ -157,9 +158,23 @@ límite ASR ya documentado:7turnos (3usuario/4asistente),4inferencias con IO y0t
 Audio de45.1610625s `finalized/verified`, dos canales16kHz; descarga/hash y
 session/padre exactos comprobados. No hubo publicación manual ni reinicio.
 No se publican identificadores, teléfono, diálogo ni datos personales.
-La segunda llamada humana fue solicitada y permanece pendiente; no declarar
-aceptada la repetición todavía.
+La repetición quedó aceptada tras la segunda llamada humana, según la evidencia
+de cierre incluida a continuación.
 
 Regresión final del principal:276/276tests,27.408s,0skips con PostgreSQL real;
 uv lock, compile y diff correctos. El flag de renovación sin espera aleatoria
 ya está instalado en el VPS con hash verificado, sin reiniciar servicios.
+
+
+## Cierre de aceptación telefónica — 2 de diciembre de 2026
+
+La segunda llamada PSTN humana fue confirmada por el usuario y verificada por
+el principal: 175.0008125 s, 20 turnos (9 usuario y 11 asistente), 14 inferencias y
+cuatro ejecuciones de herramientas, todas con inputs y outputs en Langfuse.
+Historial closed/synced; captura de transcripción unknown por el límite ASR ya
+documentado. Audio finalized/verified, estéreo 16 kHz, ambos canales activos y
+hash de descarga correcto. Cada llamada tiene call_id, conversation_id, trace_id
+y recording_id distintos, con su session y padre exactos. El agente, SIP y el
+publicador conservaron sus PID y tiempos de activación entre ambas llamadas;
+no hubo reinicio ni publicación manual. Queda aceptada la repetición telefónica
+V15 para este piloto. Evidencia privada ignorada: pstn-repeat-acceptance.json.

@@ -101,7 +101,7 @@ Rutas de tareas relativas al producto `sesion2-agentes-voz/agente-python/`.
 - [x] `deploy/telefonia/`, `scripts/telefonia_proveedor.py`: snapshot y cambios
   scoped DNS-only, certificado público renovable, ACL SIP/media, Elastic Secure
   Trunking y DID exacto. No habilitar salientes. Hook drena SIP sin cortar llamadas.
-- [ ] `docs/telefonia-vps.md`, tests de render/bootstrap y evidencia V16–V18:
+- [x] `docs/telefonia-vps.md`, tests de render/bootstrap y evidencia V16–V18:
   operación, SSH UI+audio, renovación, rollback y prueba PSTN humana final.
 
 **Acceptance Criteria:**
@@ -229,11 +229,12 @@ Pruebas VPS/TLS/SRTP/firewalls/renovación/backup ejecutadas y verificadas por e
 principal. La primera llamada PSTN humana ya fue confirmada por el usuario y
 closed/sip_bye, historial closed/synced, audio finalized/verified por API y hash:
 45.161s, ambos canales activos, siete turnos, cuatro inferencias con IO y ninguna
-tool ejecutada. Segunda llamada humana solicitada; pendiente de confirmación.
+tool ejecutada. Segunda llamada humana confirmada y verificada:175.001 s,
+20 turnos,14 inferencias y4 tools con IO; IDs separados y procesos sin reinicio.
 No se reinició el servidor ni ejecutó publicación manual al colgar.
 
 
-## Evidencia externa y aceptación en curso
+## Evidencia externa y aceptación completada
 
 Sonda nativa opcional pylibsrtp1.1.0 evitó depender del bridge Docker del Mac;
 TLS1.3/hostname/trust, Digest,1226paquetes SRTP autenticados sin fallos y BYE.
@@ -259,16 +260,26 @@ ajuste de renovación:276/276tests,27.408s,0skips. Lock,
 compileall,diff y escaneo44 valores/220archivos sin coincidencias correctos.
 
 
-## Resultado de revisión y trabajo pendiente
+## Resultado de revisión y aceptación
 
 Cambios de código revisados y comprobados, sin hallazgos de código diferidos.
-La tarea documental/aceptaciónVPS final se deja sin marcar únicamente porque
-la segunda llamada PSTN humana sigue pendiente. La primera conversación humana
-fue confirmada y verificada; el resto de los escenarios conserva el alcance de
-las evidencias documentadas, sin afirmar carga productiva ni cobertura acústica
-perfecta. No reiniciar ni desasociar el número para limpiar fixtures.
+Todas las tareas de ejecución quedaron completadas. Ambas llamadas PSTN humanas
+fueron confirmadas y verificadas, incluidos cierre remoto, audio automático y
+procesos continuos. El resto de los escenarios conserva el alcance de las
+evidencias documentadas, sin afirmar carga productiva ni cobertura acústica perfecta. No reiniciar ni desasociar el número para limpiar fixtures.
 
 Fixture aislado y PostgreSQL de tests del Mac detenidos con volúmenes conservados;
 config SIP local original restaurada. Servicios previos de desarrollo y piloto
 VPS permanecen activos. El ajuste de renovación fue instalado atómicamente con
 hash verificado y sin reiniciar servicios. No hay push ni PR en este paso.
+
+
+## Cierre de aceptación telefónica — 2 de diciembre de 2026
+
+El usuario confirmó ambas llamadas. El principal verificó la segunda:175.001 s,
+20 turnos,14 inferencias y4 herramientas con IO; cierre remoto, audio estéreo
+finalized/verified y hash de descarga correcto. Todas las identidades son propias
+de cada llamada. Los procesos de agente/SIP/publicador continuaron sin reinicio;
+la publicación fue automática. V15 aceptado para el piloto. Evidencia privada
+pstn-repeat-acceptance.json; detalle en
+[validación](../epic-telefonia-sip-cloudflare/validacion.md#cierre-de-aceptación-telefónica--2-de-diciembre-de-2026).
