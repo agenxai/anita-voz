@@ -461,3 +461,22 @@ cuatro turnos/tres tools, closed/synced, entrega automática14.075s y media_id
 conservado. Hash original/WAV y parentSPAN comprobados por API; una identidad
 lógica de observación, con versiones físicas temporales por deduplicación
 eventual de Langfuse. Sin publicación manual, reparación o audio humano.
+
+## Telefonía SIP (2 de diciembre de 2026)
+
+La implementación añade `tests/test_sip.py` (identidad, cuota, replay/claim y
+fixture Digest401/407) y `tests/test_sip_infra.py` (render aislado, bootstrap,
+prerrequisitos y rollback Twilio incluido el borrado de VoiceApplicationSid).
+Los tests con DB usan exclusivamente `HISTORY_TEST_DATABASE_URL` aislada.
+
+`verificaciones/sip-root-*` y `sip-infra/` son privados/ignorados: incluyen WAV/
+PCMU ficticios, credenciales, inventario y diagnóstico stderr acotado. No subirlos.
+No atribuir INVITE/audio/BYE, publicación ni aceptación PSTN a los tests simulados.
+El spike real del principal detectó incompatibilidad entre creación nativa SIP y
+`room.auto_create:false`; se implementó proxy RTC privado de admisión firmado,
+pendiente de contraste real y matrizV1–V18. No se habilitó auto_create global.
+Ver `docs/sip-local.md` y `docs/telefonia-vps.md` para límites/operación.
+
+Regresión del implementador:244/244 sin skips con PostgreSQL aislado,29.595s;
+lock/compileall/diff correctos. Log privado ignorado `sip-full-suite.log`.
+La revisión independiente y la aceptación externa siguen separadas.

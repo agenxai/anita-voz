@@ -1,0 +1,7 @@
+[Unit]
+Description=Renew public SIP certificate through DNS-01 and drain safely
+[Service]
+WorkingDirectory=/opt/anita-voz
+Type=oneshot
+ExecStart=/opt/anita-voz/.venv/bin/python -m scripts.telefonia_vps renew
+UMask=0077

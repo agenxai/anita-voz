@@ -1,0 +1,12 @@
+[Unit]
+Description=Scoped private-control and Twilio SIP/media ACL
+After=network-pre.target
+Before=anita-sip.service
+[Service]
+WorkingDirectory=/opt/anita-voz
+Type=oneshot
+ExecStart=/opt/anita-voz/.venv/bin/python -m scripts.telefonia_vps firewall-apply --directory /etc/anita-voz
+RemainAfterExit=yes
+UMask=0077
+[Install]
+WantedBy=multi-user.target

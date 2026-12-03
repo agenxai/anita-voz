@@ -1,0 +1,13 @@
+{
+  "firewall_host_verified": false,
+  "firewall_provider_verified": false,
+  "unauthorized_source_rejected": false,
+  "unencrypted_media_rejected": false,
+  "tls_hostname_verified": false,
+  "egress_backup_roundtrip_verified": false,
+  "s3_roundtrip_verified": false,
+  "public_endpoint_smoke_verified": false,
+  "twilio_sources_reviewed_at": "",
+  "twilio_signaling_cidrs": [],
+  "twilio_media_cidrs": []
+}

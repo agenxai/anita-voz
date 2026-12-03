@@ -13,6 +13,7 @@ dependencies = [
     "spacy==3.8.11",
     "es-core-news-sm",
     "boto3>=1.42,<2",
+    "PyYAML==6.0.4",
 ]
 
 [tool.uv]

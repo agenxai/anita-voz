@@ -709,7 +709,7 @@ class WorkerIsolationFailures(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as directory, \
              patch.object(worker.os, 'umask'), \
              patch.object(worker, 'load_environment'), patch.object(worker, 'load_dotenv'), \
-             patch.object(worker.RoomSettings, 'load', return_value=SimpleNamespace(database_url='isolated')), \
+             patch.object(worker.RoomSettings, 'load', return_value=SimpleNamespace(database_url='isolated',media_origin='http://localhost:9090')), \
              patch.object(worker, 'get_settings', return_value=SimpleNamespace(recording_directory=Path(directory).resolve(),
                  langfuse_base_url='unused', langfuse_public_key='unused', langfuse_secret_key='unused')), \
              patch.object(worker, 'Control', return_value=control), \

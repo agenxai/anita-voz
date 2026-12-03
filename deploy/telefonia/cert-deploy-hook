@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+# Certbot sets this to its renewed lineage; copied PEM files are mounted, never
+# live/archive symlinks. Do not call docker restart/stop from this hook.
+cd /opt/anita-voz
+exec /opt/anita-voz/.venv/bin/python -m scripts.telefonia_vps cert-deploy --directory /etc/anita-voz --staged "$RENEWED_LINEAGE"

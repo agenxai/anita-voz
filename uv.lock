@@ -173,6 +173,7 @@ dependencies = [
     { name = "phonenumbers" },
     { name = "psycopg", extra = ["binary", "pool"] },
     { name = "python-dotenv" },
+    { name = "pyyaml" },
     { name = "spacy" },
 ]
 
@@ -186,6 +187,7 @@ requires-dist = [
     { name = "phonenumbers", specifier = ">=9,<10" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.2,<4" },
     { name = "python-dotenv", specifier = ">=1.1,<2" },
+    { name = "pyyaml", specifier = "==6.0.4" },
     { name = "spacy", specifier = "==3.8.11" },
 ]
 

@@ -54,6 +54,7 @@ def create_session() -> AgentSession:
 
 _histories = WeakKeyDictionary()
 _recordings = WeakKeyDictionary()
+_sip_contexts = WeakKeyDictionary()
 
 
 async def prepare_history(ctx,session,*,recording_source=None,room_call=None):
@@ -88,13 +89,18 @@ async def prepare_history(ctx,session,*,recording_source=None,room_call=None):
             identity=observation.root.get_span_context();rid=str(uuid4())
             store=Store(settings.recording_directory)
             private_directory(store.directory(rid))
+            sip_call=room_call.get('origin')=='sip'
+            if sip_call:
+                from anita.rooms.sip import opaque
+                _sip_contexts[ctx]=True
             manifest=RoomManifest(rid,recorder.conversation_id,format(identity.trace_id,'032x'),
                 format(identity.span_id,'016x'),uuid4().hex[:16],call_id=str(room_call['call_id']),
-                room_name=room_call['room_name'],user_identity=room_call['participant_identity'],
-                agent_identity=ctx.room.local_participant.identity,
+                room_name=opaque(room_call['room_name']) if sip_call else room_call['room_name'],
+                user_identity=opaque(room_call['participant_identity']) if sip_call else room_call['participant_identity'],
+                agent_identity=opaque(ctx.room.local_participant.identity) if sip_call else ctx.room.local_participant.identity,
                 object_key='rooms/'+str(room_call['call_id'])+'/'+rid+'/original.ogg').validate()
             store.save(manifest)
-            await room_call['control'].bind(str(room_call['call_id']),str(room_call['claim_token']),manifest,manifest.agent_identity)
+            await room_call['control'].bind(str(room_call['call_id']),str(room_call['claim_token']),manifest,ctx.room.local_participant.identity)
             recording_metadata={'recording':manifest.identity}
         elif settings.recording_enabled:
             if ('console' not in sys.argv and recording_source!='synthetic') or not observation.root:
@@ -109,7 +115,8 @@ async def prepare_history(ctx,session,*,recording_source=None,room_call=None):
             _recordings[ctx]=recording
             recording_metadata={'recording':recording.reference}
         await recorder.start({'channel':'console' if 'console' in sys.argv else 'livekit_room',
-            'room':getattr(ctx.room,'name',None),'model':settings.openai_model,
+            'room':('sip-'+str(room_call['call_id']) if room_call and room_call.get('origin')=='sip' else getattr(ctx.room,'name',None)),
+            'model':settings.openai_model,
             'voice':settings.openai_voice,'sdk_version':importlib.metadata.version('livekit-agents'),
             'prompt_sha256':hashlib.sha256(INSTRUCTIONS.encode()).hexdigest(),
             'code_revision':os.getenv('ANITA_CODE_REVISION','').strip() or 'unknown',
@@ -146,7 +153,7 @@ async def on_session_end(ctx: JobContext) -> None:
             capture.reconcile(report.chat_history)
             recorder.emit('report',{'job_id':report.job_id,'room_id':report.room_id,
                 'duration':report.duration,'sdk_version':report.sdk_version,
-                'participants':[{'sid':p.sid,'identity':p.identity} for p in ctx.room.remote_participants.values()]})
+                'participants':([] if _sip_contexts.get(ctx) else [{'sid':p.sid,'identity':p.identity} for p in ctx.room.remote_participants.values()])})
             report_available=True
         except Exception:
             capture.gaps.add('final_report_unavailable')
@@ -172,6 +179,7 @@ async def on_session_end(ctx: JobContext) -> None:
                     capture.observation.set_capture(recorder.finalized_capture)
                     await capture.observation.close(repository)
             finally:
+                _sip_contexts.pop(ctx,None)
                 await repository.close()
 
 

@@ -11,16 +11,34 @@ async def room_entrypoint(ctx):
     from anita.assistant import Anita,create_session,prepare_history,on_session_end,_histories
     from anita.prompts import GREETING_INSTRUCTIONS
     settings=RoomSettings.load();control=Control(settings.database_url)
-    session=None;observation=None;tokens=None;watch=None;claim=None
+    session=None;observation=None;tokens=None;watch=None;claim=None;transport=None
     try:
         await control.open();await control.initialize()
-        cid=identifier(json.loads(ctx.job.metadata)['call_id'])
-        # Claim before creating a session, Realtime connection, history or trace.
-        claim=await control.claim(cid,ctx.job.id,ctx.room.name)
-        if not claim:raise RuntimeError('room_job_claim_rejected')
-        from anita.rooms.admission import admit
-        await admit(control,cid,settings)
+        try:metadata=json.loads(ctx.job.metadata or '{}')
+        except (ValueError,TypeError):raise RuntimeError('room_job_metadata_invalid') from None
+        if not isinstance(metadata,dict):raise RuntimeError('room_job_metadata_invalid')
+        if 'call_id' in metadata:
+            cid=identifier(metadata['call_id'])
+            # Web metadata never authorizes a native SIP call.
+            claim=await control.claim(cid,ctx.job.id,ctx.room.name)
+            if not claim:raise RuntimeError('room_job_claim_rejected')
+            from anita.rooms.admission import admit
+            await admit(control,cid,settings)
+        else:
+            from anita.rooms.sip import SIPSettings,identify
+            from anita.rooms.livekit import Transport
+            from anita.rooms.admission import available_capacity
+            sip_settings=SIPSettings.load();transport=Transport(settings)
+            identity=await identify(ctx,transport,sip_settings)
+            claim=await control.adopt_sip(identity,ctx.job.id,available_capacity(settings))
+            if not claim:raise RuntimeError('sip_duplicate_job')
+            cid=str(claim['call_id'])
+            if claim['state']!='preparing':raise RuntimeError('spool_capacity')
+        # Recheck native presence after connecting, before model/history/CRM effects.
         await ctx.connect()
+        if claim.get('origin')=='sip':
+            current=await identify(ctx,transport,sip_settings)
+            if current.transport_key!=identity.transport_key:raise RuntimeError('sip_identity_changed')
         session=create_session();claim['control']=control
         closed=asyncio.Event()
         session.on('close',lambda _:closed.set())
@@ -67,4 +85,5 @@ async def room_entrypoint(ctx):
             await asyncio.gather(watch,return_exceptions=True)
         if observation and tokens:observation.deactivate(tokens)
         if claim:await on_session_end(ctx)
+        if transport:await transport.close()
         await control.close()

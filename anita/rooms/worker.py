@@ -166,19 +166,26 @@ class Publisher:
 
 async def run():
     os.umask(0o077);load_environment();load_dotenv('.env.rooms.local',override=True)
+    if os.getenv('ANITA_SIP_ENABLED','false').lower()=='true':
+        from anita.rooms.logging import install
+        install()
     settings=RoomSettings.load();base=get_settings()
     control=Control(settings.database_url);history=HistoryPostgres(settings.database_url)
-    transport=Transport(settings);runner=None;supervisors={};publishing=None
+    transport=Transport(settings);runner=None;proxy_runner=None;supervisors={};publishing=None
     await control.open();await control.initialize();await history.open();await history.initialize()
     store=Store(base.recording_directory);service=RoomService(control,transport)
     stop=asyncio.Event();loop=asyncio.get_running_loop()
     for sig in (signal.SIGINT,signal.SIGTERM):loop.add_signal_handler(sig,stop.set)
     try:
         await cleanup_orphans(store)
-        async with LangfuseMedia(base.langfuse_base_url,base.langfuse_public_key,base.langfuse_secret_key,media_origin='http://localhost:9090') as media:
+        async with LangfuseMedia(base.langfuse_base_url,base.langfuse_public_key,base.langfuse_secret_key,media_origin=settings.media_origin) as media:
             publisher=Publisher(control,store,history,media)
             runner=web.AppRunner(application(control,transport,service,settings),access_log=None)
             await runner.setup();await web.TCPSite(runner,'127.0.0.1',int(os.getenv('ANITA_ROOMS_CONTROL_PORT','3005'))).start()
+            if os.getenv('ANITA_SIP_PROXY_ENABLED','false').lower()=='true':
+                from anita.rooms.sip_proxy import application as sip_proxy_application
+                proxy_runner=web.AppRunner(sip_proxy_application(control,transport,settings),access_log=None)
+                await proxy_runner.setup();await web.TCPSite(proxy_runner,'127.0.0.1',int(os.getenv('ANITA_SIP_PROXY_PORT','3006'))).start()
             async def reconcile_one(cid):
                 try:
                     async with asyncio.timeout(25):await service.reconcile(cid)
@@ -207,6 +214,7 @@ async def run():
         for task in (*supervisors.values(),publishing):
             if task:task.cancel()
         await asyncio.gather(*(t for t in (*supervisors.values(),publishing) if t),return_exceptions=True)
+        if proxy_runner:await proxy_runner.cleanup()
         if runner:await runner.cleanup()
         await transport.close();await history.close();await control.close()
 

@@ -15,6 +15,7 @@ class Transport:
     async def close(self): await self.client.aclose()
 
     def token(self,row):
+        if row.get('origin','web')!='web':raise ValueError('sip_token_forbidden')
         return api.AccessToken(self.settings.key,self.settings.secret).with_identity(row['participant_identity']).with_ttl(timedelta(seconds=60)).with_grants(api.VideoGrants(
             room_join=True,room=row['room_name'],room_create=False,room_admin=False,room_record=False,
             can_publish=True,can_publish_sources=['microphone'],can_subscribe=True,can_publish_data=False,

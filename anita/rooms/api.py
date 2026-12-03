@@ -33,7 +33,7 @@ def application(control,transport,service,settings):
     app=web.Application(middlewares=[auth],client_max_size=65536)
     async def owned(request):
         row=await control.get(identifier(request.match_info['cid']),request.headers['X-Anita-Owner'])
-        if not row:raise web.HTTPNotFound()
+        if not row or row.get('origin','web')!='web':raise web.HTTPNotFound()
         return row
     async def create(request):
         row=await control.create(request.headers['X-Anita-Owner'],identifier(request.headers.get('Idempotency-Key','')))
@@ -81,6 +81,11 @@ def application(control,transport,service,settings):
         else:
             await control.event(event.id,str(row['call_id']),event.event,info.egress_id or None,
                 info.status if info.egress_id else None,None)
+        if event.event=='participant_left' and event.participant.identity==own['participant_identity']:
+            from livekit.protocol import models
+            reason=event.participant.disconnect_reason
+            cause='sip_bye' if own.get('origin')=='sip' and reason==models.CLIENT_INITIATED else 'participant_disconnected'
+            await control.end(str(row['call_id']));await control.patch(str(row['call_id']),cause=cause)
         # Do not persist EgressInfo, payload, errors, locations or any credentials.
         return web.Response(status=204)
     app.router.add_post('/calls',create)

@@ -1,0 +1,24 @@
+[Unit]
+Description=Anita inbound voice agent
+After=network-online.target docker.service
+Requires=docker.service
+[Service]
+Type=simple
+User=anita-voz
+Group=anita-voz
+WorkingDirectory=/opt/anita-voz
+EnvironmentFile=/etc/anita-voz/runtime.env
+EnvironmentFile=/etc/anita-voz/application.env
+ExecStart=/opt/anita-voz/.venv/bin/python /opt/anita-voz/agent.py start
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=2100
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/anita-voz
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,17 @@
+[Unit]
+Description=Anita restricted SIP endpoint (no Docker automatic public restart)
+After=docker.service anita-firewall.service anita-publisher.service anita-agent.service
+Requires=docker.service anita-firewall.service
+[Service]
+Type=simple
+WorkingDirectory=/opt/anita-voz
+ExecStart=/opt/anita-voz/.venv/bin/python -m scripts.telefonia_vps sip-serve --directory /etc/anita-voz
+ExecStop=/opt/anita-voz/.venv/bin/python -m scripts.telefonia_vps sip-drain --directory /etc/anita-voz
+Restart=on-failure
+RestartSec=10
+KillMode=process
+SendSIGKILL=no
+TimeoutStopSec=2200
+UMask=0077
+[Install]
+WantedBy=multi-user.target
