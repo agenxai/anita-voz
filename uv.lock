@@ -170,9 +170,11 @@ dependencies = [
     { name = "iso4217" },
     { name = "langfuse" },
     { name = "livekit-agents", extra = ["openai"] },
+    { name = "livekit-plugins-elevenlabs" },
     { name = "phonenumbers" },
     { name = "psycopg", extra = ["binary", "pool"] },
     { name = "python-dotenv" },
+    { name = "pyyaml" },
     { name = "spacy" },
 ]
 
@@ -183,9 +185,11 @@ requires-dist = [
     { name = "iso4217", specifier = ">=1.16,<2" },
     { name = "langfuse", specifier = "==5.2.0" },
     { name = "livekit-agents", extras = ["openai"], specifier = "~=1.8.0" },
+    { name = "livekit-plugins-elevenlabs", specifier = "==1.8.13" },
     { name = "phonenumbers", specifier = ">=9,<10" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.2,<4" },
     { name = "python-dotenv", specifier = ">=1.1,<2" },
+    { name = "pyyaml", specifier = "==6.0.4" },
     { name = "spacy", specifier = "==3.8.11" },
 ]
 
@@ -1244,6 +1248,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/37/fa/22379eb3a2eadd771abe56e1cdf6cb89548e4ff3d62e63bce99d440fa032/livekit_local_inference-0.3.2-cp314-cp314-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:9322a62f2023c31bfebe8ecb12e044b550e12754d62689556bac1129b915a5fb", size = 94277749, upload-time = "2026-11-17T06:50:35.397Z" },
     { url = "https://files.pythonhosted.org/packages/58/c9/48d10d39a0b603914bac66f0ca8dfb659d3d91729ffb6cdf499d67082fcb/livekit_local_inference-0.3.2-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:30828351b300508ba3da3a83524644266305facc43d477ec9d0dc5e55278b560", size = 94343176, upload-time = "2026-11-17T06:50:44.289Z" },
     { url = "https://files.pythonhosted.org/packages/c4/ee/ddf1cf0e87a8a0421ba79bf3a3c82ce40dc4a3b6993aaa4c38a5254bc784/livekit_local_inference-0.3.2-cp314-cp314-win_amd64.whl", hash = "sha256:d0552f2b499d435cf3bd428b14a0ee6462c255625ed5e9ceb2c9d4dff053d7fc", size = 94546150, upload-time = "2026-11-17T06:50:55.251Z" },
+]
+
+[[package]]
+name = "livekit-plugins-elevenlabs"
+version = "1.8.13"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "livekit-agents", extra = ["codecs"] },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/17/5c/7ec9e3735a5f556d6c56cca3fea1f7854dacf91c643de89e46cd48cb8a86/livekit_plugins_elevenlabs-1.8.13.tar.gz", hash = "sha256:8f8434fd9c442d7a00788a7b83364ef3a954a35f464646f8b29667a28d733d19", size = 27135, upload-time = "2026-11-18T21:39:04.488Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6d/14/b56a71a82b127a580a104505231533f378479a106eb305b79656a89866e2/livekit_plugins_elevenlabs-1.8.13-py3-none-any.whl", hash = "sha256:1c1edb0c466c35e7adb35970935f7f49a95b3b152c4e475d580a5a40d5899ad1", size = 28976, upload-time = "2026-11-18T21:39:02.691Z" },
 ]
 
 [[package]]

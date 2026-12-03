@@ -10,7 +10,8 @@ class Control(HistoryPostgres):
         async with self.pool.connection() as conn:
             async with conn.transaction():
                 await conn.execute('SELECT pg_advisory_xact_lock(78245130)')
-                await conn.execute((Path(__file__).resolve().parents[2]/'migrations/002_rooms.sql').read_text())
+                for name in ('002_rooms.sql','003_sip.sql'):
+                    await conn.execute((Path(__file__).resolve().parents[2]/'migrations'/name).read_text())
 
     async def create(self,owner,intent):
         identifier(intent)
@@ -19,6 +20,29 @@ class Control(HistoryPostgres):
             await conn.execute('''INSERT INTO anita_rooms.web_calls(call_id,owner,intent,room_name,participant_identity)
                 VALUES(%s,%s,%s,%s,%s) ON CONFLICT(owner,intent) DO NOTHING''',(cid,owner,intent,room,participant))
             return await (await conn.execute('SELECT * FROM anita_rooms.web_calls WHERE owner=%s AND intent=%s',(owner,intent))).fetchone()
+
+    async def adopt_sip(self,identity,job_id,available,amount=5*100*1024**2):
+        """Adopt + reserve + claim atomically; duplicate jobs never become owners.
+
+        No lease stealing: after a crash reconciliation closes the original call;
+        replay never starts another model/CRM session for the same transport.
+        """
+        cid=str(uuid4());token=str(uuid4())
+        async with self.pool.connection() as conn:
+            async with conn.transaction():
+                await conn.execute('SELECT pg_advisory_xact_lock(78245131)')
+                existing=await (await conn.execute('SELECT call_id FROM anita_rooms.web_calls WHERE transport_key=%s',(identity.transport_key,))).fetchone()
+                if existing:return None
+                used=await (await conn.execute("SELECT coalesce(sum(reservation_bytes),0) AS bytes FROM anita_rooms.web_calls WHERE state IN ('preparing','active','closing') OR call_id IN (SELECT call_id FROM anita_rooms.recording_jobs WHERE delivery NOT IN ('verified','cancelled','failed','missing_trace'))")).fetchone()
+                admitted=available-used['bytes']>=amount
+                return await (await conn.execute("""INSERT INTO anita_rooms.web_calls
+                    (call_id,owner,intent,room_name,participant_identity,origin,transport_key,room_sid,dispatch_id,
+                     room_intent,dispatch_intent,job_id,claim_token,reservation_bytes,state,cause)
+                    VALUES(%s,%s,%s,%s,%s,'sip',%s,%s,%s,true,true,%s,%s,%s,%s,%s) RETURNING *""",
+                    (cid,'sip-'+identity.transport_key,cid,identity.room_name,identity.participant_identity,
+                     identity.transport_key,identity.room_sid,identity.dispatch_id,job_id,token,
+                     amount if admitted else 0,'preparing' if admitted else 'closing',
+                     'none' if admitted else 'spool_capacity'))).fetchone()
 
     async def get(self,cid,owner=None):
         identifier(str(cid))
@@ -39,7 +63,7 @@ class Control(HistoryPostgres):
     async def claim(self,cid,job_id,room):
         token=str(uuid4())
         async with self.pool.connection() as conn:
-            return await (await conn.execute("UPDATE anita_rooms.web_calls SET job_id=%s,claim_token=%s,updated_at=now() WHERE call_id=%s AND room_name=%s AND job_id IS NULL AND state='preparing' AND reservation_bytes>0 AND NOT tombstone RETURNING *",(job_id,token,cid,room))).fetchone()
+            return await (await conn.execute("UPDATE anita_rooms.web_calls SET job_id=%s,claim_token=%s,updated_at=now() WHERE call_id=%s AND room_name=%s AND origin='web' AND job_id IS NULL AND state='preparing' AND reservation_bytes>0 AND NOT tombstone RETURNING *",(job_id,token,cid,room))).fetchone()
 
     async def reserve(self,cid,available,amount=3*100*1024**2):
         async with self.pool.connection() as conn:

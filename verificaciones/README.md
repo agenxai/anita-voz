@@ -461,3 +461,104 @@ cuatro turnos/tres tools, closed/synced, entrega automática14.075s y media_id
 conservado. Hash original/WAV y parentSPAN comprobados por API; una identidad
 lógica de observación, con versiones físicas temporales por deduplicación
 eventual de Langfuse. Sin publicación manual, reparación o audio humano.
+
+## Telefonía SIP (2 de diciembre de 2026)
+
+La implementación añade `tests/test_sip.py` (identidad, cuota, replay/claim y
+fixture Digest401/407) y `tests/test_sip_infra.py` (render aislado, bootstrap,
+prerrequisitos y rollback Twilio incluido el borrado de VoiceApplicationSid).
+Los tests con DB usan exclusivamente `HISTORY_TEST_DATABASE_URL` aislada.
+
+`verificaciones/sip-root-*` y `sip-infra/` son privados/ignorados: incluyen WAV/
+PCMU ficticios, credenciales, inventario y diagnóstico stderr acotado. No subirlos.
+No atribuir INVITE/audio/BYE, publicación ni aceptación PSTN a los tests simulados.
+El spike real del principal detectó incompatibilidad entre creación nativa SIP y
+`room.auto_create:false`; se implementó proxy RTC privado de admisión firmado,
+pendiente de contraste real y matrizV1–V18. No se habilitó auto_create global.
+Ver `docs/sip-local.md` y `docs/telefonia-vps.md` para límites/operación.
+
+Regresión del implementador:244/244 sin skips con PostgreSQL aislado,29.595s;
+lock/compileall/diff correctos. Log privado ignorado `sip-full-suite.log`.
+La revisión independiente y la aceptación externa siguen separadas.
+
+## Langfuse público · implementación local
+
+El addon y su operación se documentan en `docs/langfuse-publico.md`.
+Pruebas dirigidas: `python -m unittest tests.test_langfuse_publico tests.test_sip_infra -v`.
+Incluyen coordinación entre procesos reales con admisión pausada antes de fila,
+exclusión de mantenimiento, gate ajeno y fallo conservador, además de overlay,
+drift, opt-in exacto y colisión DNS sin escrituras. NGINX fijado validado con
+`-t` real como UID101, raíz readonly y todos los temp paths en tmpfs. Sin DNS,
+deploy, llamadas o publicación desde el implementador. Aceptación externa,
+PostgreSQL/regresión completa y comprobación del audio corresponden al principal;
+no inferirlas de estos checks. Evidencias reales permanecen privadas e ignoradas.
+
+
+### Aceptación independiente del acceso público
+
+287/287 tests sin skips, PG exclusivo55432 y test Docker real habilitado;29.194s.
+Lock/compileall/diff y escaneo229 archivos/37 valores de credenciales correctos.
+Dos revisiones quick corrigieron coordinación de admisiones/renovación, ingesta
+pública, web gate, readiness, estado de recuperación y tmpfs Compose.
+
+Login HTTPS/cookie segura y denegación anónima comprobados desde Internet;
+registro público desactivado. Dos grabaciones PSTN anteriores verificadas por
+hash y Range, sin mover objetos; medio de tonos nuevo publicado automáticamente
+con raíz/sesión/padre correctos. Firmas inválidas/expiradas, métodos/prefijos y
+CORS ajenos denegados. Rollback, reaplicación del addon y del instalador privado
+comprobados en VPS sin reiniciar Agent/SIP/Server/Egress/Traefik ni almacenes.
+Nueve puertos TCP privados inaccesibles. Estado final público habilitado y gate
+retirado; datos/credenciales conservados. Sin nueva llamada humana o carga.
+Una solicitud de medios agotó el límite30s de verificación; la nueva ejecución
+con90s verificó los11.2MB en28.683s con hash íntegro, sin cambio del producto.
+
+Evidencias privadas ignoradas: `langfuse-publico/{external-proof,tls-proof,dns-proof,secret-scan}.json`,
+`langfuse-publico/regression-compose-final.log` y
+`sip-root-vps/public-langfuse-{new-media,ops-proof}.stdout`.
+No incluyen audio ni diálogo; no versionar reportes ni credenciales.
+
+## ElevenLabs · 3 de diciembre de2026
+
+`anita/voice.py` y `scripts/probar_voz.py` añaden selección explícita y probes sin
+hardware. El implementador comprobó plugin1.8.13 streaming real con Flash2.5/es y
+voz principal configurada:22frames PCM,3.683s de audio22050Hz mono, primer frame
+observado0.870s. WAV/JSON privados ignorados0600 en
+`voz-plugin-implementador.{wav,json}`. No hubo escucha humana ni escrituras CRM.
+Los tiempos describen una sola muestra, no un SLA. Las pruebas independientes,
+Langfuse/publicación automática/VPS y aceptación de voz humana se registran por
+el principal por separado. La muestra del plugin no acredita por sí sola V4–V12.
+
+E2E del implementador `voz-e2e-implementador.json` (privado0600): entrada de dos
+WAV ficticios existentes a OpenAI Realtime texto y ElevenLabs reales,21.0s de
+salida a sumidero silencioso, diez comprobaciones correctas, alta de persona y
+actualización tardía sobre el mismo ID en CRM simulado, turnos recuperados de
+PostgreSQL exclusivo. No acredita publicación automática ni Langfuse: estas
+aceptaciones siguen a cargo de las pruebas independientes del principal.
+Suite del implementador:302/302 sin skips con PostgreSQL y Docker reales en
+30.214s;17/17 pruebas focalizadas de voz después de feedback del gate y logs.
+Lock/frozen/compile/diff correctos y escaneo239archivos/30valores privados sin
+coincidencias antes del cierre documental. `pylibsrtp1.1.0` se instaló solo en el
+entorno como probe opcional para evitar skip; no pertenece al lock del producto.
+
+
+Revisión y verificación independiente final: **305/305 sin skips**, 30.315 s;
+lock/frozen/compile/diff correctos. Se corrigió el timeout HTTP−1 del plugin y
+se probó su retry limitado sin replay parcial. Dos llamadas de sala aislada con
+Realtime+Eleven+Egress reales y CRM simulado conservaron seis turnos/cuatro tools
+cada una, IO/metadata/correlación y audio finalized/verified automático; hash y
+ambos canales contrastados con señal conocida y audio recibido. Messages y WAV
+visibles en UI. Cancelación antes del audio y durante Eleven real, con segunda
+respuesta en la misma sesión, correctas. V11 remoto: código instalado en idle,
+activación/reapply/rollback/reactivación correctos; Eleven principal activo,
+config0600, SIP/publicador conservados y gate ausente. Evidencias privadas en
+`voz-elevenlabs-principal/`; resultados y límites en la validación de la spec.
+Escucha/acento humano V12 pendiente; sin micrófono, Twenty real ni carga.
+
+Sonda final del VPS: CID8dbce214-d3a4-4574-808e-c9b9136a5c5f,
+trazad2712c4241dc57e5d0103eb8de8726f3, diez comprobaciones correctas y publicación
+automática/hash del saludo con Eleven; entrada silenciosa, captura parcial
+unilateral esperada. Se corrigieron permisos0700/0600 del paquete nuevo a
+0755/0644, sin cambiar credenciales0600; import comprobado como usuario del
+servicio e instrumentación retirada con SHA exacto. Prueba completa por PSTN y
+aceptación de acento siguen pendientes del usuario. Transporte y PG exclusivos
+locales detenidos, volúmenes conservados y fixtures cerradas.

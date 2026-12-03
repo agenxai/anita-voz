@@ -5,6 +5,7 @@ import os
 
 from livekit import agents
 from livekit.agents import AgentServer
+from anita.rooms.logging import setup_job_process
 
 from anita.assistant import entrypoint, on_session_end
 from anita.config import load_environment, validate_config
@@ -16,6 +17,9 @@ def main() -> None:
     if os.getenv('ANITA_ROOMS_ENABLED','false').lower()=='true':
         from dotenv import load_dotenv
         load_dotenv('.env.rooms.local',override=True)
+    if os.getenv('ANITA_SIP_ENABLED','false').lower()=='true':
+        from anita.rooms.logging import install
+        install()
     # Ayuda y listado de dispositivos no requieren credenciales ni inferencia.
     if len(sys.argv) > 1 and sys.argv[1] in {"console", "dev", "start", "connect"}:
         if not any(arg in sys.argv for arg in ("--help", "-h", "--list-devices")):
@@ -29,7 +33,7 @@ def main() -> None:
                 enabled=os.getenv('ANITA_RECORDING_ENABLED','false').lower() in ('true','1')
                 print('Grabación privada ORIGINAL activada; se conservará audio de ambos lados.' if enabled
                       else 'Grabación de audio desactivada.',flush=True)
-    server = AgentServer(session_end_timeout=30, shutdown_process_timeout=30)
+    server = AgentServer(host='127.0.0.1', setup_fnc=setup_job_process, session_end_timeout=30, shutdown_process_timeout=30)
     server.rtc_session(agent_name="anita-voz", on_session_end=on_session_end)(entrypoint)
     agents.cli.run_app(server)
 

@@ -78,6 +78,8 @@ class RoomService:
                 await c.recording(cid,capture='missing',cause='capture_not_started')
             if row['state']=='closing': await c.patch(cid,state='closed')
             return
+        if row.get('origin')=='sip' and (not row['room_sid'] or not row['dispatch_id']):
+            await c.end(cid);await c.patch(cid,cause='sip_adoption_incomplete');return
         if not row['room_sid']:
             if len(rooms)>1: await c.end(cid);await c.patch(cid,cause='ambiguous_room');return
             if not rooms:
@@ -109,6 +111,8 @@ class RoomService:
         present=any(p.identity==row['participant_identity'] for p in participants)
         now=datetime.now(timezone.utc)
         if present: await c.patch(cid,last_present=now)
+        if row.get('origin')=='sip' and not present:
+            await c.end(cid);await c.patch(cid,cause='sip_participant_missing');return
         agent_present=any(p.identity==row['agent_identity'] for p in participants) if row['agent_identity'] else False
         if agent_present:await c.patch(cid,agent_last_present=now)
         if row['agent_identity'] and not agent_present and (now-row.get('agent_last_present',row['created_at'])).total_seconds()>45:
@@ -116,7 +120,7 @@ class RoomService:
         if row['state']=='preparing' and (now-row['created_at']).total_seconds()>65:
             await c.end(cid);await c.patch(cid,cause='preparation_timeout');return
         if (now-row['created_at']).total_seconds()>min(1800,(100*1024*1024-44)/64000) or (now-row['last_present']).total_seconds()>45:
-            await c.end(cid);return
+            await c.end(cid);await c.patch(cid,cause='transport_timeout');return
         if row['recording_id'] and not row['egress_id']:
             infos=[x for x in await t.egresses(row) if t.matches(x,row)]
             if len(infos)>1: await c.end(cid);await c.recording(cid,capture='unknown',cause='ambiguous_egress');return

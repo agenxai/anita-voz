@@ -1,0 +1,8 @@
+[Unit]
+Description=Check Anita SIP certificate twice daily
+[Timer]
+OnCalendar=*-*-* 03,15:17:00
+RandomizedDelaySec=3600
+Persistent=true
+[Install]
+WantedBy=timers.target

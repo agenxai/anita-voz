@@ -34,6 +34,10 @@ VALUES={'gen_ai.system':{'openai'},'gen_ai.provider.name':{'openai'},
     'anita.status':{'running','done','error','cancelled','incomplete'},
     'anita.business_outcome':{'observed_result','unknown','rejected'},
     'anita.io.source':{'observed_conversation'},'anita.io.limitation':{'realtime_provider_context_not_captured'},'anita.source':{'redacted_projection'},'anita.policy_version':{'1','2'},
+    'langfuse.trace.metadata.voice_provider':{'openai','elevenlabs'},
+    'langfuse.trace.metadata.tts_model':{'eleven_flash_v2_5'},
+    'anita.tts.provider':{'elevenlabs'},'anita.tts.model':{'eleven_flash_v2_5'},
+    'anita.tts.error':{'http_401','http_403','http_429','http_other','timeout','synthesis_failed'},
     'langfuse.trace.name':{'anita.conversation'}}
 
 
@@ -42,6 +46,8 @@ def allowed_string(key,value):
         return bool(re.fullmatch(r'[0-9a-f-]{36}',value))
     if key in ('anita.item_id','anita.call_id','gen_ai.tool.call.id'):
         return bool(re.fullmatch(r'(?:item|call|msg|fnc|hist)[A-Za-z0-9_-]{1,120}|[0-9a-f-]{36}',value))
+    if key=='langfuse.trace.metadata.voice':
+        return value in {'marin','alloy','ash','ballad','coral','echo','sage','shimmer','verse','cedar'} or bool(re.fullmatch(r'[A-Za-z0-9]{20,64}',value))
     if key=='langfuse.trace.metadata.code_revision':
         return value=='unknown' or bool(re.fullmatch(r'[a-f0-9]{7,40}',value))
     if key=='langfuse.trace.metadata.policy_version': return value in ('1','2')
@@ -61,7 +67,9 @@ TECHNICAL = {'gen_ai.system','gen_ai.operation.name','gen_ai.request.model','gen
              'anita.item_id','anita.call_id','anita.policy_version','langfuse.trace.metadata.capture','anita.capture','anita.playback',
              'anita.io.source','anita.io.limitation','anita.role','anita.tool','anita.status','anita.business_outcome','anita.source',
              'langfuse.trace.name','langfuse.observation.completion_start_time','gen_ai.conversation.id','gen_ai.tool.call.id','gen_ai.tool.name','langfuse.trace.metadata.conversation_id','langfuse.trace.metadata.policy_version','langfuse.trace.metadata.code_revision','langfuse.environment'}
-NAMES = {'anita.conversation','anita.dialogue_item','anita.tool_projection','agent_session',
+TECHNICAL |= {'langfuse.trace.metadata.voice_provider','langfuse.trace.metadata.voice',
+    'langfuse.trace.metadata.tts_model','anita.tts.provider','anita.tts.model','anita.tts.error'}
+NAMES = {'anita.tts','anita.conversation','anita.dialogue_item','anita.tool_projection','agent_session',
          'realtime_inference','function_tool','agent_turn','user_turn','agent_speaking','user_speaking',
          'llm_node','realtime_metrics','realtime_model','session','agent_activity','generate_reply','tool_call'}
 
