@@ -116,3 +116,13 @@ contratan productos adicionales. La prueba telefónica final la realiza el usuar
 `cloudflared` 2026.8.3 está instalado. La consulta de túneles no pudo autenticarse
 por falta de certificado de login. No se inició login ni se cambiaron DNS/túneles.
 El MCP de Cloudflare no está expuesto a esta sesión; el MCP LiveKit sí.
+
+
+## Excepción de Users por SIP (3 de diciembre de 2026)
+
+Con tracking opt-in, el origen SIP validado puede salir únicamente como `user.id`
+OTLP / `userId` Langfuse autenticado. Esta excepción sustituye la prohibición
+absoluta anterior (incluido R6 SIP) solo para ese campo; conserva redacción,
+UUID por llamada y ausencia de memoria/autoridad por teléfono. `hide=false` puede
+exponer caller ID en nombres/logs internos del transporte privado. Véase
+[operación y límites](../../langfuse-users.md).

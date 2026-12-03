@@ -562,3 +562,24 @@ unilateral esperada. Se corrigieron permisos0700/0600 del paquete nuevo a
 servicio e instrumentación retirada con SHA exacto. Prueba completa por PSTN y
 aceptación de acento siguen pendientes del usuario. Transporte y PG exclusivos
 locales detenidos, volúmenes conservados y fixtures cerradas.
+
+## Users de Langfuse por origen SIP · 3 de diciembre de 2026
+
+GPT-6.1 Sol implementó; principal revisó, dio feedback y verificó 317/317 tests
+sin omisiones con PG exclusivo/Docker. Ingesta real con identidades ficticias
+aisladas y tareas superpuestas, dos llamadas SIP completas con Realtime/Eleven,
+CRM en memoria, herramientas y audio automático, incluido reinicio de publicador
+antes de la entrega. Audio legacy compatible y tokens sin doble conteo.
+Users comprobado en UI; costo no calibrado por falta de precio local del modelo.
+
+Activación VPS selectiva, reapply, rollback de código/configuración y reactivación
+correctos; solo agente/publicador recargados. El usuario completó dos llamadas
+PSTN desde el mismo teléfono: un userId, dos sesiones, ambas closed/synced y
+grabaciones finalized/verified automáticas. Reportes sin teléfono ni contenido,
+audio/transcripción humanos fuera de Git. Sin backfill ni memoria entre llamadas.
+
+Evidencia privada en `langfuse-users-principal/`; criterios, correcciones y límites
+en `docs/specs/spec-langfuse-users-telefono/validacion.md`. Tracking activo en el
+VPS; fixtures locales cerradas y PostgreSQL exclusivo de tests detenido con su
+volumen conservado. No se iniciaron micrófono/bocinas ni escrituras Twenty desde
+las pruebas automáticas.

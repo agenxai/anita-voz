@@ -20,11 +20,14 @@ async def purge(store,rid,media,*,catalog=None,s3=None,maintenance=False,reposit
                     if repository is None: raise MediaError('history_identity_missing')
                     from .processor import Processor
                     await Processor(store,repository,media).identity(manifest)
-                    await media.trace(manifest)
-                    await media.publish(manifest,removed=True)
+                    root=await media.trace(manifest)
+                    from anita.phone import normalize_phone
+                    user_id=normalize_phone((root or {}).get('userId'))
+                    user_kwargs={'user_id':user_id} if user_id else {}
+                    await media.publish(manifest,removed=True,**user_kwargs)
                     for attempt in range(5):
                         try:
-                            await media.verify_observation(manifest,removed=True);break
+                            await media.verify_observation(manifest,removed=True,**user_kwargs);break
                         except MediaError:
                             if attempt==4: raise
                             await asyncio.sleep(.5)

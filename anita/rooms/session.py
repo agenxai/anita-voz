@@ -45,7 +45,8 @@ async def room_entrypoint(ctx):
         session=create_session();claim['control']=control
         closed=asyncio.Event()
         session.on('close',lambda _:closed.set())
-        await prepare_history(ctx,session,room_call=claim)
+        await prepare_history(ctx,session,room_call=claim,
+            sip_caller_id=current.caller_id if claim.get('origin')=='sip' else None)
         state=_histories.get(ctx);observation=state[2].observation
         if observation:tokens=observation.activate()
         session.input.set_audio_enabled(False)

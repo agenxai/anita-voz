@@ -54,6 +54,7 @@ class CorrelationProcessor(SpanProcessor):
         if observation:
             span.set_attributes({'anita.conversation_id':observation.conversation_id,
                 'langfuse.session.id':observation.conversation_id,'anita.policy_version':'2'})
+            if observation._user_id: span.set_attribute('user.id',observation._user_id)
             if span.instrumentation_scope.name=='livekit-agents' and span.name in ('realtime_inference','function_tool'):
                 span.set_attribute('anita.deferred',True)
                 observation.native.start(span)
@@ -116,7 +117,9 @@ def get_runtime(settings):
 
 
 class ConversationObservation:
-    def __init__(self, conversation_id, settings, runtime=None, clock=None):
+    def __init__(self, conversation_id, settings, runtime=None, clock=None, *, user_id=None):
+        from anita.phone import normalize_phone
+        self._user_id=normalize_phone(user_id)
         self.conversation_id=conversation_id
         self.clock=clock or time.monotonic
         self.runtime,self.error=(runtime,None) if runtime else get_runtime(settings)
@@ -144,7 +147,7 @@ class ConversationObservation:
         if self.error and self.error!='disabled':
             self.diagnostic.update(export='degraded',codes=[self.error])
         if self.runtime:
-            self.runtime.exporter.register(conversation_id)
+            self.runtime.exporter.register(conversation_id,user_id=self._user_id)
             token=CURRENT.set(self)
             try:
                 revision=os.getenv('ANITA_CODE_REVISION','')

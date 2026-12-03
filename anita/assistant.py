@@ -70,7 +70,7 @@ _recordings = WeakKeyDictionary()
 _sip_contexts = WeakKeyDictionary()
 
 
-async def prepare_history(ctx,session,*,recording_source=None,room_call=None):
+async def prepare_history(ctx,session,*,recording_source=None,room_call=None,sip_caller_id=None):
     from anita.history.capture import SessionCapture
     from anita.integrations.history_postgres import HistoryPostgres,HistoryMigrationError,connectivity_error
     from anita.services.history import HistoryRecorder
@@ -93,7 +93,8 @@ async def prepare_history(ctx,session,*,recording_source=None,room_call=None):
             drain_timeout=settings.history_drain_timeout,
             on_failure=lambda: asyncio.create_task(session.aclose()))
         from anita.observability.runtime import ConversationObservation
-        observation=ConversationObservation(recorder.conversation_id,settings)
+        observation=ConversationObservation(recorder.conversation_id,settings,
+            user_id=sip_caller_id if room_call and room_call.get('origin')=='sip' and settings.langfuse_sip_user_tracking else None)
         recording_metadata={}
         if room_call:
             from anita.recordings.store import Store,RoomManifest,private_directory

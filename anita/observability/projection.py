@@ -73,7 +73,8 @@ def _emit(observation, name, attributes, started, ended, span_id, parent, identi
 
 
 def _base(observation):
-    return {'anita.conversation_id':observation.conversation_id,
+    return {**({'user.id':observation._user_id} if observation._user_id else {}),
+            'anita.conversation_id':observation.conversation_id,
             'langfuse.session.id':observation.conversation_id,
             'anita.source':'redacted_projection','anita.policy_version':'2'}
 
