@@ -120,6 +120,8 @@ class ConversationObservation:
         self.conversation_id=conversation_id
         self.clock=clock or time.monotonic
         self.runtime,self.error=(runtime,None) if runtime else get_runtime(settings)
+        from anita.voice import select_voice
+        self.voice_metadata = select_voice(settings).metadata
         self.project=settings.langfuse_project_id
         self.limit=128
         self.items={}
@@ -151,6 +153,7 @@ class ConversationObservation:
                     'langfuse.trace.metadata.conversation_id':conversation_id,
                     'langfuse.trace.metadata.policy_version':'2',
                     'langfuse.trace.metadata.code_revision':revision,
+                    **{'langfuse.trace.metadata.'+key:value for key,value in self.voice_metadata.items() if value},
                     'langfuse.environment':'development','langfuse.trace.name':'anita.conversation'})
             finally: CURRENT.reset(token)
             _roots[self.root.get_span_context().trace_id]=self

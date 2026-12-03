@@ -8,6 +8,8 @@ import sys
 from weakref import WeakKeyDictionary
 
 from livekit.agents import Agent, AgentSession, JobContext, utils
+from livekit.agents.voice.agent_session import SessionConnectOptions
+from anita.voice import select_voice, create_tts, close_on_tts_error, TTS_CONNECTION
 from livekit.plugins import openai
 from openai.types.realtime import AudioTranscription
 
@@ -34,11 +36,18 @@ class Anita(Agent):
 
 
 def create_session() -> AgentSession:
-    """El modelo escucha y genera audio; no se añaden STT/TTS separados."""
+    """Realtime input; explicit optional ElevenLabs speech output."""
     load_environment()
     validate_config()
     settings = get_settings()
-    return AgentSession(
+    selection = select_voice(settings)
+    voice_options = {}
+    model_options = {}
+    if selection.provider == 'elevenlabs':
+        model_options['modalities'] = ['text']
+        voice_options = dict(tts=create_tts(settings), use_tts_aligned_transcript=True,
+            conn_options=SessionConnectOptions(tts_conn_options=TTS_CONNECTION))
+    session = AgentSession(
         llm=openai.realtime.RealtimeModel(
             model=settings.openai_model,
             voice=settings.openai_voice,
@@ -46,10 +55,14 @@ def create_session() -> AgentSession:
             base_url="https://api.openai.com/v1",
             input_audio_transcription=AudioTranscription(model=settings.transcription_model, language="es"),
             tool_choice="auto",
+            **model_options,
         ),
         tools=[],
         max_tool_steps=8,
+        **voice_options,
     )
+    if selection.provider == "elevenlabs": close_on_tts_error(session)
+    return session
 
 
 _histories = WeakKeyDictionary()
@@ -117,7 +130,7 @@ async def prepare_history(ctx,session,*,recording_source=None,room_call=None):
         await recorder.start({'channel':'console' if 'console' in sys.argv else 'livekit_room',
             'room':('sip-'+str(room_call['call_id']) if room_call and room_call.get('origin')=='sip' else getattr(ctx.room,'name',None)),
             'model':settings.openai_model,
-            'voice':settings.openai_voice,'sdk_version':importlib.metadata.version('livekit-agents'),
+            **select_voice(settings).metadata,'sdk_version':importlib.metadata.version('livekit-agents'),
             'prompt_sha256':hashlib.sha256(INSTRUCTIONS.encode()).hexdigest(),
             'code_revision':os.getenv('ANITA_CODE_REVISION','').strip() or 'unknown',
             'observability':dict(observation.diagnostic),**recording_metadata})

@@ -3,14 +3,14 @@ title: Voz colombiana de ElevenLabs para Anita con trazabilidad conservada
 type: feature
 ticket: ''
 created: 2026-12-03
-status: draft
+status: built
 baseline_revision: da664ca5a879be852c4fe7faae747f998909028b
 route: full
 route_source: auto
 risk: high
-review: ''
-review_source: ''
-lenses_ran: []
+review: quick
+review_source: pinned
+lenses_ran: [quick]
 review_loop_iteration: 0
 context:
   - sesion2-agentes-voz/agente-python/docs/specs/spec-voz-elevenlabs/SPEC.md
@@ -72,17 +72,17 @@ Rutas del producto `sesion2-agentes-voz/agente-python/`.
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `pyproject.toml`, `uv.lock`, `anita/voice.py`: spike real del plugin con voz
+- [x] `pyproject.toml`, `uv.lock`, `anita/voice.py`: spike real del plugin con voz
   configurada; factoría condicional y metadata, sin tocar modelo/prompt/tools.
-- [ ] `anita/config.py`, `.env.example`, `anita/assistant.py`: validación y ensamblaje;
+- [x] `anita/config.py`, `.env.example`, `anita/assistant.py`: validación y ensamblaje;
   defaults compatibles, selección explícita, transcripción/salida alineada.
-- [ ] `anita/observability/{runtime,projection}.py`, `anita/integrations/langfuse.py`:
+- [x] `anita/observability/{runtime,projection}.py`, `anita/integrations/langfuse.py`:
   conservar Messages/IO y métricas; metadata efectiva y TTS técnico acotado.
-- [ ] `scripts/telefonia_vps.py`, `scripts/voz_vps.py`, `tests/test_voice.py`:
+- [x] `scripts/telefonia_vps.py`, `scripts/voz_vps.py`, `tests/test_voice.py`:
   env persistente, snapshot dentro del lock/readiness agente registrado;
   primer TTS definitivo cierra job por evento público. Conexión5s/reintento1,
   inactividad de audio15s tras texto; nunca retry parcial; límites/secretos/matriz.
-- [ ] `scripts/probar_voz.py`, `docs/voz-elevenlabs.md`, `verificaciones/README.md`:
+- [x] `scripts/probar_voz.py`, `docs/voz-elevenlabs.md`, `verificaciones/README.md`:
   comparación breve/E2E sintético y operación; principal prueba/activa en idle.
 
 **Acceptance Criteria:**
@@ -99,9 +99,44 @@ Rutas del producto `sesion2-agentes-voz/agente-python/`.
 
 ## Implementation Notes
 
+- 2026-12-03: usuario aprobó explícitamente la spec y continuar con GPT-6.1 Sol
+  implementador y revisión/pruebas del principal. Mantener el bloque frozen.
+  El implementador trabaja localmente; principal realiza operaciones del VPS
+  solo después de revisión y pruebas, preservando los servicios preexistentes.
+
+- 2026-12-03 implementación local: plugin ElevenLabs1.8.13 añadido sin cambiar
+  versiones existentes; selección opt-in, watchdog/retry por stream, cierre al
+  primer error TTS definitivo, metadata/span técnico exactos y operación selectiva
+  agente con rollback/gate/readiness. Proyección nativa y grabación reutilizadas.
+- Verificación implementador:302/302 regresiones sin skips con PG exclusivo y
+  Docker, más17/17 pruebas voz tras feedback gate y endurecimiento de diagnóstico;
+  lock/frozen/compile/diff correctos. Spike plugin real:3.683s PCM22050mono.
+  E2E sintético Realtime→texto→Eleven real+CRM simulado:10/10 checks, dos entradas,
+  alta/actualización tardía y21.0s de salida en sumidero silencioso. Evidencias
+  privadas ignoradas0600, sin hardware, Twenty, publicación manual o cambios VPS.
+- Verificación principal:305/305 sin skips, lock/frozen en entorno nuevo,
+  compile/diff y escaneo de secretos correctos. Dos salas independientes con
+  CRM simulado: seis turnos/cuatro tools, IO/metadata/tokens, ambos canales/hash
+  y publicación automática verified. Interrupción antes/durante voz y continuación
+  probadas. Quick corrigió HTTP−1 y añadió regresión; ningún hallazgo pendiente.
+- VPS: instalación/gate/idle, apply/reapply/rollback/reactivación reales; Eleven
+  principal activo y otros servicios/secretos conservados. Se corrigió error
+  operacional de permisos del paquete nuevo y se comprobó import como servicio;
+  instrumentación transitoria retirada con SHA original. Saludo por sala del VPS,
+  transcripción, cero tools, cierre y publicación automática/hash verificados sin
+  reiniciar worker. Entrada silenciosa implica captura parcial esperada, no
+  conversación bidireccional remota ni aceptación PSTN/acento. V12 humana pendiente.
+- Servicios exclusivos de pruebas detenidos y volúmenes conservados; desarrollo
+  preexistente preservado. Resultados detallados en validación y evidencias
+  privadas ignoradas0600. No push/PR automático.
+
 ## Plan Change Log
 
 ## Review Triage Log
+
+| Hallazgo | Veredicto | Evidencia y ruta |
+|---|---|---|
+| Quick: `safe_error`, estado HTTP−1 pierde retry | medium | Plugin1.8.13 `SynthesizeStream._run` envuelve APITimeoutError del waiter en APIStatusError sin status; el cierre de conexión usa también−1. `safe_error` lo hacía definitivo pese a retry disponible. Ruta patch: conservar recuperabilidad sin cuerpo/causa, mismo presupuesto y veto tras audio parcial; Sol corrigió `status_code=-1` conservando retryability y añadió seis escenarios de timeout/conexión envueltos, recuperación/agotamiento/audio parcial y saneamiento. Regresión principal final305/305 sin skips; lock/compile/diff correctos. |
 
 ## Design Notes
 

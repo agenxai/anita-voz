@@ -316,7 +316,8 @@ def apply(directory,*,activate=False):
     if not (CODE/'.venv/bin/python').is_file():raise ValueError('telephony_uv_sync_required')
     private_file(directory/'application.env')
     application=dotenv_values(directory/'application.env')
-    if set(application)-{'OPENAI_API_KEY','TWENTY_BASE_URL','TWENTY_API_KEY'} or not application.get('OPENAI_API_KEY'):
+    from anita.voice import APPLICATION_KEYS
+    if set(application)-APPLICATION_KEYS or not application.get('OPENAI_API_KEY'):
         raise ValueError('telephony_selective_application_keys_required')
     # systemd reads both files. No old Mac .env is copied or consulted.
     for path in (DATA,DATA/'transport',DATA/'transport/backup',DATA/'history',DATA/'recordings'):

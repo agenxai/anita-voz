@@ -1,6 +1,6 @@
 # Voz de ElevenLabs para Anita
 
-Estado: propuesta lista para revisar; implementación pendiente del checkpoint BMAD.
+Estado: implementada y revisada el 3 de diciembre; aceptación humana de voz pendiente.
 Fecha: 3 de diciembre de 2026.
 Rama: `feat/voz-elevenlabs`.
 Base: `da664ca5a879be852c4fe7faae747f998909028b` — Langfuse público con audio firmado.
@@ -10,8 +10,9 @@ Base: `da664ca5a879be852c4fe7faae747f998909028b` — Langfuse público con audio
 El usuario quiere una voz más natural y colombiana, ya eligió dos voces y guardó
 la clave e IDs en `.env.local`. Pidió rama, spec, implementación por GPT-6.1 Sol
 y revisión/pruebas independientes del principal. La clave y los IDs están
-configurados y el archivo tiene permisos0600; todavía no se comprobó acceso API,
-compatibilidad de cada voz ni calidad percibida. No se reproducen sus valores.
+configurados y el archivo tiene permisos0600. Acceso API, muestras de ambas voces
+y plugin streaming comprobados; calidad percibida pendiente de escucha humana.
+No se reproducen sus valores.
 
 Éxito técnico: Anita conversa por el transporte existente usando la voz elegida,
 conserva herramientas e historial, y al colgar publica automáticamente el audio
