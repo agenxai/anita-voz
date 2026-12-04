@@ -1,0 +1,47 @@
+name: anita-livekit
+services:
+  redis:
+    image: redis:7.4.7-alpine@sha256:02f2cc4882f8bf87c79a220ac958f58c700bdec0dfb9b9ea61b62fb0e8f1bfcf
+    command: [redis-server, --appendonly, 'yes', --save, '60', '1']
+    volumes: [transport-redis:/data]
+    restart: unless-stopped
+    networks:
+      default:
+        aliases: [anita-transport-redis]
+    healthcheck: {test: [CMD, redis-cli, ping], interval: 3s, timeout: 2s, retries: 20}
+  server:
+    image: livekit/livekit-server:v1.13.11@sha256:25cd902de7cacbd5f1f779f6a6ac1eae20ba8f56b0935934ce6b0ab80d1e3d20
+    command: [--config, /etc/livekit.yaml]
+    volumes: [./livekit-infra/server.yaml:/etc/livekit.yaml:ro]
+    ports: ['127.0.0.1:7880:7880', '127.0.0.1:7881:7881', '127.0.0.1:7882:7882/udp']
+    depends_on: {redis: {condition: service_healthy}}
+    restart: unless-stopped
+    logging: {driver: none}
+  egress:
+    image: livekit/egress:v1.15.0@sha256:ac244a40268ce1dd1510fbff6eb529609ec68aceff1602343f79be8ca08c355b
+    environment: {EGRESS_CONFIG_FILE: /etc/egress.yaml}
+    entrypoint: [/bin/sh, -c, 'umask 077; exec /tini -- /entrypoint.sh']
+    networks: [default, media]
+    volumes: [./livekit-infra/egress.yaml:/etc/egress.yaml:ro, ./livekit-infra/backup:/backup]
+    depends_on: {redis: {condition: service_healthy}, server: {condition: service_started}}
+    restart: unless-stopped
+    logging: {driver: none}
+    mem_limit: 2g
+    shm_size: 512m
+    # Audio SDK source only. No Chrome/camera/remote web template is requested.
+  sip:
+    profiles: [sip]
+    image: livekit/sip:v1.22.0@sha256:ccca91b38e57b0565d965ee8e7db698f0d7fd1a44a4018c4cacae14eb95bed10
+    network_mode: service:server
+    command: [--config, /etc/sip.yaml]
+    volumes: [./sip-infra/sip.yaml:/etc/sip.yaml:ro]
+    depends_on: {server: {condition: service_started}, redis: {condition: service_healthy}}
+    restart: unless-stopped
+    stop_grace_period: 35m
+    logging: {driver: none}
+volumes:
+  transport-redis:
+networks:
+  media:
+    external: true
+    name: anita-langfuse_default

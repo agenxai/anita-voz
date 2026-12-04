@@ -1,0 +1,3 @@
+# Separate environment; never changes Anita's model/SDK lock.
+certbot==5.10.0
+certbot-dns-cloudflare==5.10.0

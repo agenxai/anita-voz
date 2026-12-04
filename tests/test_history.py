@@ -176,6 +176,16 @@ class ExportTests(unittest.TestCase):
 
 
 class RecoveryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_room_recovery_is_scoped_to_requested_conversation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo=MemoryRepository();wanted,other=str(uuid4()),str(uuid4())
+            for cid in (wanted,other):
+                journal=HistoryJournal(directory,cid)
+                journal.append(HistoryEvent.create(cid,1,'started',{'owner':{'host':'another-host','pid':7}}))
+                journal.close()
+            await recover(repo,directory,conversation_ids={wanted})
+            self.assertIn(wanted,repo.rows);self.assertNotIn(other,repo.rows)
+
     async def test_cut_tail_and_dead_owner_are_explicit(self):
         import socket
         with tempfile.TemporaryDirectory() as directory:

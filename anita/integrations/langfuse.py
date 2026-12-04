@@ -3,6 +3,7 @@ import base64
 import asyncio
 import aiohttp
 import re
+import json
 import threading
 import time
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
@@ -34,6 +35,10 @@ VALUES={'gen_ai.system':{'openai'},'gen_ai.provider.name':{'openai'},
     'anita.status':{'running','done','error','cancelled','incomplete'},
     'anita.business_outcome':{'observed_result','unknown','rejected'},
     'anita.io.source':{'observed_conversation'},'anita.io.limitation':{'realtime_provider_context_not_captured'},'anita.source':{'redacted_projection'},'anita.policy_version':{'1','2'},
+    'langfuse.trace.metadata.voice_provider':{'openai','elevenlabs'},
+    'langfuse.trace.metadata.tts_model':{'eleven_flash_v2_5'},
+    'anita.tts.provider':{'elevenlabs'},'anita.tts.model':{'eleven_flash_v2_5'},
+    'anita.tts.error':{'http_401','http_403','http_429','http_other','timeout','synthesis_failed'},
     'langfuse.trace.name':{'anita.conversation'}}
 
 
@@ -42,6 +47,8 @@ def allowed_string(key,value):
         return bool(re.fullmatch(r'[0-9a-f-]{36}',value))
     if key in ('anita.item_id','anita.call_id','gen_ai.tool.call.id'):
         return bool(re.fullmatch(r'(?:item|call|msg|fnc|hist)[A-Za-z0-9_-]{1,120}|[0-9a-f-]{36}',value))
+    if key=='langfuse.trace.metadata.voice':
+        return value in {'marin','alloy','ash','ballad','coral','echo','sage','shimmer','verse','cedar'} or bool(re.fullmatch(r'[A-Za-z0-9]{20,64}',value))
     if key=='langfuse.trace.metadata.code_revision':
         return value=='unknown' or bool(re.fullmatch(r'[a-f0-9]{7,40}',value))
     if key=='langfuse.trace.metadata.policy_version': return value in ('1','2')
@@ -61,12 +68,14 @@ TECHNICAL = {'gen_ai.system','gen_ai.operation.name','gen_ai.request.model','gen
              'anita.item_id','anita.call_id','anita.policy_version','langfuse.trace.metadata.capture','anita.capture','anita.playback',
              'anita.io.source','anita.io.limitation','anita.role','anita.tool','anita.status','anita.business_outcome','anita.source',
              'langfuse.trace.name','langfuse.observation.completion_start_time','gen_ai.conversation.id','gen_ai.tool.call.id','gen_ai.tool.name','langfuse.trace.metadata.conversation_id','langfuse.trace.metadata.policy_version','langfuse.trace.metadata.code_revision','langfuse.environment'}
-NAMES = {'anita.conversation','anita.dialogue_item','anita.tool_projection','agent_session',
+TECHNICAL |= {'langfuse.trace.metadata.voice_provider','langfuse.trace.metadata.voice',
+    'langfuse.trace.metadata.tts_model','anita.tts.provider','anita.tts.model','anita.tts.error'}
+NAMES = {'anita.tts','anita.conversation','anita.dialogue_item','anita.tool_projection','agent_session',
          'realtime_inference','function_tool','agent_turn','user_turn','agent_speaking','user_speaking',
          'llm_node','realtime_metrics','realtime_model','session','agent_activity','generate_reply','tool_call'}
 
 
-def safe_payload(spans):
+def safe_payload(spans, authorized_users=None):
     """Build fresh protobuf and remove resource/scope/event/link/status channels."""
     spans=[span for span in spans if span.instrumentation_scope and span.instrumentation_scope.name in ('livekit-agents','anita.observability')]
     request = encode_spans(spans)
@@ -104,11 +113,27 @@ def safe_payload(spans):
                     elif key in NUMERIC and value.WhichOneof('value') in ('int_value','double_value','bool_value'):
                         if not (('ttft' in key or 'ttfb' in key or key=='gen_ai.response.time_to_first_chunk') and (value.int_value<0 or value.double_value<0)):
                             keep.append(attr)
+                # Ignore span-supplied identity; only the registered CID authority wins.
+                from anita.phone import normalize_phone
+                user=normalize_phone((authorized_users or {}).get(cid.value.string_value))
+                if user: keep.append(KeyValue(key='user.id',value=AnyValue(string_value=user)))
                 # Model/configuration metadata must not manufacture a generation.
                 if span.name not in ('realtime_inference','function_tool'):
                     keep=[attr for attr in keep if attr.key!='langfuse.observation.type']
                     keep.append(KeyValue(key='langfuse.observation.type',value=AnyValue(
                         string_value='agent' if span.name=='anita.conversation' else 'span')))
+                # Langfuse 4.90 mirrors every OTLP attribute into metadata.attributes,
+                # including user.id. Override that catch-all with our own technical
+                # projection AFTER sanitizing; never reuse incoming metadata/IO.
+                technical={}
+                for attr in keep:
+                    if attr.key not in TECHNICAL | NUMERIC or '.metadata' in attr.key:
+                        continue
+                    kind=attr.value.WhichOneof('value')
+                    value=getattr(attr.value,kind) if kind else ''
+                    technical[attr.key]=str(value).lower() if isinstance(value,bool) else str(value)
+                keep.append(KeyValue(key='langfuse.observation.metadata',value=AnyValue(
+                    string_value=json.dumps({'attributes':technical},separators=(',',':')))))
                 span.ClearField('attributes');span.attributes.extend(keep)
                 retained.append(span)
             scope_spans.ClearField('spans');scope_spans.spans.extend(retained)
@@ -131,14 +156,15 @@ class BoundedHTTPExporter(SpanExporter):
         self.lock=threading.Lock()
         self.sessions={}
 
-    def register(self, cid):
+    def register(self, cid, *, user_id=None):
         with self.lock:
             if len(self.sessions)<1024:
-                self.sessions[cid]={'accepted':0,'failed':0,'suppressed':0,'deadline':None}
+                from anita.phone import normalize_phone
+                self.sessions[cid]={'user_id':normalize_phone(user_id),'accepted':0,'failed':0,'suppressed':0,'deadline':None}
 
     def counts(self,cid):
         with self.lock:
-            return {k:v for k,v in self.sessions.get(cid,{}).items() if k!='deadline'}
+            return {k:v for k,v in self.sessions.get(cid,{}).items() if k not in ('deadline','user_id')}
 
     def closing(self,cid,deadline):
         with self.lock:
@@ -194,7 +220,9 @@ class BoundedHTTPExporter(SpanExporter):
         # Sanitize once, then split by CID and actual encoded size. Grouping avoids
         # shortening another active conversation's timeout to a closing CID's budget.
         try:
-            request=ExportTraceServiceRequest.FromString(safe_payload(eligible))
+            with self.lock:
+                users={cid:entry.get('user_id') for cid,entry in self.sessions.items()}
+            request=ExportTraceServiceRequest.FromString(safe_payload(eligible,users))
             groups={}
             for resource in request.resource_spans:
                 for scope in resource.scope_spans:

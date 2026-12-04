@@ -1,0 +1,38 @@
+# Additive override: keeps MinIO and every existing volume intact for rollback.
+# DO NOT enable on the real stack until the isolated copy/hash/rollback rehearsal passes.
+services:
+  seaweed:
+    image: chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d
+    restart: unless-stopped
+    mem_limit: 768m
+    command: ["server", "-ip=seaweed", "-ip.bind=0.0.0.0", "-dir=/data", "-volume.max=16", "-master.volumeSizeLimitMB=128", "-filer", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweed/s3.json"]
+    ports: ["127.0.0.1:${LF_SEAWEED_PORT:-9090}:8333"]
+    volumes:
+      - seaweed:/data
+      - ./recordings-infra/s3.json:/etc/seaweed/s3.json:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:9333/cluster/status"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+  langfuse-web:
+    depends_on:
+      seaweed: {condition: service_healthy}
+    environment: &seaweed-env
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${LF_SEAWEED_ACCESS_KEY:?run seaweed_local}
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LF_SEAWEED_SECRET_KEY:?run seaweed_local}
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://seaweed:8333
+      LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: ${LF_SEAWEED_ACCESS_KEY:?run seaweed_local}
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${LF_SEAWEED_SECRET_KEY:?run seaweed_local}
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://localhost:${LF_SEAWEED_PORT:-9090}
+      LANGFUSE_S3_MEDIA_UPLOAD_INTERNAL_ENDPOINT: http://seaweed:8333
+      LANGFUSE_S3_MEDIA_DOWNLOAD_URL_EXPIRY_SECONDS: "900"
+  langfuse-worker:
+    depends_on:
+      seaweed: {condition: service_healthy}
+    environment: *seaweed-env
+volumes:
+  seaweed:

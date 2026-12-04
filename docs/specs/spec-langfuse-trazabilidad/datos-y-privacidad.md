@@ -109,3 +109,13 @@ Pendientes antes de producción: plazo, responsables, permisos, aviso de conserv
 servidor y procedimiento de supresión entre sistemas. Para desarrollo: UI local
 autenticada, proyectos/credenciales separados, datos ficticios y ausencia de
 contenido sensible en Git, capturas, reportes compartidos y logs de diagnóstico.
+
+
+## Excepción de Users por SIP (3 de diciembre de 2026)
+
+Con tracking opt-in, el origen SIP validado puede salir únicamente como `user.id`
+OTLP / `userId` Langfuse autenticado. Esta excepción sustituye la prohibición
+absoluta anterior (incluido R6 SIP) solo para ese campo; conserva redacción,
+UUID por llamada y ausencia de memoria/autoridad por teléfono. `hide=false` puede
+exponer caller ID en nombres/logs internos del transporte privado. Véase
+[operación y límites](../../langfuse-users.md).

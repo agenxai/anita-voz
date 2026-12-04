@@ -102,7 +102,7 @@ class SessionCapture:
     def on_error(self, event):
         self.gaps.add('sdk_error')
         # Exceptions can contain headers and raw provider requests: deliberately omit.
-        self.emit('gap',{'reason':'sdk_error','source':str(getattr(event,'source','unknown'))[:100]})
+        self.emit('gap',{'reason':'sdk_error','source':getattr(getattr(event,'error',None),'type','unknown') if getattr(getattr(event,'error',None),'type',None) in ('tts_error','stt_error','llm_error','realtime_model_error') else 'unknown'})
 
     def on_close(self, event):
         self.reason = str(getattr(event,'reason','session_ended'))

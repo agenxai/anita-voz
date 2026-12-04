@@ -1,0 +1,398 @@
+# Standalone Linux pilot. Every resource carries its private instance identity.
+name: anita-telefonia
+services:
+  langfuse-web:
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    image: docker.langfuse.com/langfuse/langfuse:4.90.0@sha256:7b150f23485628efa27701aaa7e27448abaa5a955137ca53172816e839dd2f10
+    mem_limit: 1536m
+    ports:
+    - 127.0.0.1:13000:3000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      seaweed:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://langfuse:${LF_POSTGRES_PASSWORD:?run bootstrap}@postgres:5432/langfuse
+      NEXTAUTH_URL: http://localhost:13000
+      SALT: ${LF_SALT:?run bootstrap}
+      ENCRYPTION_KEY: ${LF_ENCRYPTION_KEY:?run bootstrap}
+      TELEMETRY_ENABLED: 'false'
+      CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: langfuse
+      CLICKHOUSE_PASSWORD: ${LF_CLICKHOUSE_PASSWORD:?run bootstrap}
+      CLICKHOUSE_CLUSTER_ENABLED: 'false'
+      REDIS_HOST: redis
+      REDIS_PORT: '6379'
+      REDIS_AUTH: ${LF_REDIS_PASSWORD:?run bootstrap}
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LF_S3_SECRET:?run bootstrap}
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://seaweed:8333
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: 'true'
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+      LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: langfuse
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${LF_S3_SECRET:?run bootstrap}
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://localhost:19090
+      LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: 'true'
+      LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+      LANGFUSE_S3_BATCH_EXPORT_ENABLED: 'false'
+      LANGFUSE_IN_APP_AGENT_ENABLED: 'false'
+      LANGFUSE_AI_GATEWAY_ENABLED: 'false'
+      HOSTNAME: 0.0.0.0
+      NEXTAUTH_SECRET: ${LF_NEXTAUTH_SECRET:?run bootstrap}
+      AUTH_DISABLE_SIGNUP: 'true'
+      LANGFUSE_INIT_ORG_ID: anita-telefonia
+      LANGFUSE_INIT_ORG_NAME: Anita local
+      LANGFUSE_INIT_PROJECT_ID: anita-telefonia
+      LANGFUSE_INIT_PROJECT_NAME: Anita desarrollo
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?run bootstrap}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?run bootstrap}
+      LANGFUSE_INIT_USER_EMAIL: ${LF_USER_EMAIL:?run bootstrap}
+      LANGFUSE_INIT_USER_NAME: Operador local
+      LANGFUSE_INIT_USER_PASSWORD: ${LF_USER_PASSWORD:?run bootstrap}
+      LANGFUSE_S3_MEDIA_UPLOAD_INTERNAL_ENDPOINT: http://seaweed:8333
+    healthcheck:
+      test:
+      - CMD
+      - node
+      - -e
+      - fetch('http://127.0.0.1:3000/api/public/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    labels:
+      io.agenx.anita.telephony.instance: ${TELEPHONY_INSTANCE_ID:?render}
+  langfuse-worker:
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    image: docker.langfuse.com/langfuse/langfuse-worker:4.90.0@sha256:1859ba880b19f0861f43132da3ad527e91f1fb6e295a734fd035b56c8c858515
+    mem_limit: 1536m
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      seaweed:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://langfuse:${LF_POSTGRES_PASSWORD:?run bootstrap}@postgres:5432/langfuse
+      NEXTAUTH_URL: http://localhost:13000
+      SALT: ${LF_SALT:?run bootstrap}
+      ENCRYPTION_KEY: ${LF_ENCRYPTION_KEY:?run bootstrap}
+      TELEMETRY_ENABLED: 'false'
+      CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_USER: langfuse
+      CLICKHOUSE_PASSWORD: ${LF_CLICKHOUSE_PASSWORD:?run bootstrap}
+      CLICKHOUSE_CLUSTER_ENABLED: 'false'
+      REDIS_HOST: redis
+      REDIS_PORT: '6379'
+      REDIS_AUTH: ${LF_REDIS_PASSWORD:?run bootstrap}
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LF_S3_SECRET:?run bootstrap}
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://seaweed:8333
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: 'true'
+      LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+      LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+      LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: langfuse
+      LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: ${LF_S3_SECRET:?run bootstrap}
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://localhost:19090
+      LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: 'true'
+      LANGFUSE_S3_MEDIA_UPLOAD_PREFIX: media/
+      LANGFUSE_S3_BATCH_EXPORT_ENABLED: 'false'
+      LANGFUSE_IN_APP_AGENT_ENABLED: 'false'
+      LANGFUSE_AI_GATEWAY_ENABLED: 'false'
+      LANGFUSE_S3_MEDIA_UPLOAD_INTERNAL_ENDPOINT: http://seaweed:8333
+    labels:
+      io.agenx.anita.telephony.instance: ${TELEPHONY_INSTANCE_ID:?render}
+  postgres:
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    image: postgres:17.7-bookworm@sha256:86e0b703649d7a792bd9243ee28afc9d8f7c6b2b5638077c9d6882d4d472bbfd
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: langfuse
+      POSTGRES_USER: langfuse
+      POSTGRES_PASSWORD: ${LF_POSTGRES_PASSWORD:?run bootstrap}
+    volumes:
+    - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD
+      - pg_isready
+      - -U
+      - langfuse
+      - -d
+      - langfuse
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    labels:
+      io.agenx.anita.telephony.instance: ${TELEPHONY_INSTANCE_ID:?render}
+  redis:
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    image: redis:7.4.7-alpine@sha256:02f2cc4882f8bf87c79a220ac958f58c700bdec0dfb9b9ea61b62fb0e8f1bfcf
+    mem_limit: 256m
+    environment:
+      REDISCLI_AUTH: ${LF_REDIS_PASSWORD:?run bootstrap}
+    command:
+    - redis-server
+    - --requirepass
+    - ${LF_REDIS_PASSWORD:?run bootstrap}
+    - --maxmemory-policy
+    - noeviction
+    - --appendonly
+    - 'yes'
+    volumes:
+    - redis:/data
+    healthcheck:
+      test:
+      - CMD
+      - redis-cli
+      - ping
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    labels:
+      io.agenx.anita.telephony.instance: ${TELEPHONY_INSTANCE_ID:?render}
+  clickhouse:
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    image: clickhouse/clickhouse-server:26.3.62.3@sha256:de3e47c64078aa196dae2349e048fc98ba81947f651f5c20e06e46baea8ae40a
+    mem_limit: 2048m
+    user: 101:101
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: langfuse
+      CLICKHOUSE_PASSWORD: ${LF_CLICKHOUSE_PASSWORD:?run bootstrap}
+    volumes:
+    - clickhouse:/var/lib/clickhouse
+    - clickhouse-logs:/var/log/clickhouse-server
+    healthcheck:
+      test:
+      - CMD
+      - wget
+      - --no-verbose
+      - --tries=1
+      - --spider
+      - http://localhost:8123/ping
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    labels:
+      io.agenx.anita.telephony.instance: ${TELEPHONY_INSTANCE_ID:?render}
+  seaweed:
+    image: chrislusf/seaweedfs:4.56@sha256:01e431db4f26c46be5c9a038e52931e7a067066b4d1fa3cbf08f720481f8466d
+    restart: unless-stopped
+    mem_limit: 768m
+    command:
+    - server
+    - -ip=seaweed
+    - -ip.bind=0.0.0.0
+    - -dir=/data
+    - -volume.max=16
+    - -master.volumeSizeLimitMB=128
+    - -filer
+    - -s3
+    - -s3.port=8333
+    - -s3.config=/etc/seaweed/s3.json
+    ports:
+    - 127.0.0.1:19090:8333
+    volumes:
+    - seaweed:/data
+    - ${TELEPHONY_CONFIG_DIR:?render}/s3.json:/etc/seaweed/s3.json:ro
+    healthcheck:
+      test:
+      - CMD
+      - wget
+      - -q
+      - --spider
+      - http://127.0.0.1:9333/cluster/status
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    labels:
+      io.agenx.anita.telephony.instance: ${TELEPHONY_INSTANCE_ID:?render}
+  history:
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+    image: postgres:17.7-bookworm@sha256:86e0b703649d7a792bd9243ee28afc9d8f7c6b2b5638077c9d6882d4d472bbfd
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: anita_history
+      POSTGRES_USER: anita
+      POSTGRES_PASSWORD: ${HISTORY_POSTGRES_PASSWORD:?render}
+    volumes:
+    - history:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD
+      - pg_isready
+      - -U
+      - anita
+      - -d
+      - anita_history
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    ports:
+    - 127.0.0.1:55433:5432
+    labels:
+      io.agenx.anita.telephony.instance: ${TELEPHONY_INSTANCE_ID:?render}
+  transport-redis:
+    image: redis:7.4.7-alpine@sha256:02f2cc4882f8bf87c79a220ac958f58c700bdec0dfb9b9ea61b62fb0e8f1bfcf
+    command:
+    - redis-server
+    - --requirepass
+    - ${TRANSPORT_REDIS_PASSWORD:?render}
+    - --appendonly
+    - 'yes'
+    volumes:
+    - transport-redis:/data
+    restart: unless-stopped
+    healthcheck:
+      test:
+      - CMD
+      - redis-cli
+      - ping
+      interval: 3s
+      timeout: 2s
+      retries: 20
+    ports:
+    - 127.0.0.1:16379:6379
+    environment:
+      REDISCLI_AUTH: ${TRANSPORT_REDIS_PASSWORD:?render}
+    labels:
+      io.agenx.anita.telephony.instance: ${TELEPHONY_INSTANCE_ID:?render}
+  server:
+    image: livekit/livekit-server:v1.13.11@sha256:25cd902de7cacbd5f1f779f6a6ac1eae20ba8f56b0935934ce6b0ab80d1e3d20
+    command:
+    - --config
+    - /etc/livekit.yaml
+    volumes:
+    - ${TELEPHONY_CONFIG_DIR:?render}/server.yaml:/etc/livekit.yaml:ro
+    depends_on:
+      transport-redis:
+        condition: service_healthy
+    restart: unless-stopped
+    logging:
+      driver: none
+    network_mode: host
+    labels:
+      io.agenx.anita.telephony.instance: ${TELEPHONY_INSTANCE_ID:?render}
+  egress:
+    image: livekit/egress:v1.15.0@sha256:ac244a40268ce1dd1510fbff6eb529609ec68aceff1602343f79be8ca08c355b
+    environment:
+      EGRESS_CONFIG_FILE: /etc/egress.yaml
+    entrypoint:
+    - /bin/sh
+    - -c
+    - umask 077; exec /tini -- /entrypoint.sh
+    volumes:
+    - ${TELEPHONY_CONFIG_DIR:?render}/egress.yaml:/etc/egress.yaml:ro
+    - ${TELEPHONY_DATA_DIR:?render}/transport/backup:/backup
+    depends_on:
+      transport-redis:
+        condition: service_healthy
+    restart: unless-stopped
+    logging:
+      driver: none
+    mem_limit: 2g
+    shm_size: 512m
+    network_mode: host
+    user: ${ANITA_UID:?render}:${ANITA_GID:?render}
+    labels:
+      io.agenx.anita.telephony.instance: ${TELEPHONY_INSTANCE_ID:?render}
+  sip:
+    image: livekit/sip:v1.22.0@sha256:ccca91b38e57b0565d965ee8e7db698f0d7fd1a44a4018c4cacae14eb95bed10
+    network_mode: host
+    volumes:
+    - ${TELEPHONY_CONFIG_DIR:?render}/sip.yaml:/etc/sip.yaml:ro
+    - ${TELEPHONY_CONFIG_DIR:?render}/tls:/etc/anita-tls:ro
+    depends_on:
+      transport-redis:
+        condition: service_healthy
+    restart: 'no'
+    stop_grace_period: 35m
+    logging:
+      driver: none
+    stop_signal: SIGTERM
+    profiles:
+    - public-sip
+    command:
+    - --config
+    - /etc/sip.yaml
+    labels:
+      io.agenx.anita.telephony.instance: ${TELEPHONY_INSTANCE_ID:?render}
+volumes:
+  postgres:
+    labels:
+      io.agenx.anita.telephony.instance: ${TELEPHONY_INSTANCE_ID:?render}
+  redis:
+    labels:
+      io.agenx.anita.telephony.instance: ${TELEPHONY_INSTANCE_ID:?render}
+  clickhouse:
+    labels:
+      io.agenx.anita.telephony.instance: ${TELEPHONY_INSTANCE_ID:?render}
+  clickhouse-logs:
+    labels:
+      io.agenx.anita.telephony.instance: ${TELEPHONY_INSTANCE_ID:?render}
+  seaweed:
+    labels:
+      io.agenx.anita.telephony.instance: ${TELEPHONY_INSTANCE_ID:?render}
+  history:
+    labels:
+      io.agenx.anita.telephony.instance: ${TELEPHONY_INSTANCE_ID:?render}
+  transport-redis:
+    labels:
+      io.agenx.anita.telephony.instance: ${TELEPHONY_INSTANCE_ID:?render}
+networks:
+  default:
+    labels:
+      io.agenx.anita.telephony.instance: ${TELEPHONY_INSTANCE_ID:?render}

@@ -30,11 +30,18 @@ class SyntheticInput(io.AudioInput):
         super().__init__(label="Synthetic WAV input")
         self.frames = asyncio.Queue()
         self.consumed = 0
+        self.next_frame_at = None
 
     async def __anext__(self):
         # Un micrófono sigue enviando silencio entre frases. Mantener ese reloj
         # permite al VAD del proveedor cerrar el turno incluso si se demora.
-        await asyncio.sleep(0.02)
+        # Pace like a hardware sample clock. Sleeping .02+processing overhead
+        # accumulated ~100ms every2s and made the recorder correctly insert gaps
+        # in an otherwise synthetic fixture, defeating whole-window matching.
+        loop=asyncio.get_running_loop()
+        if self.next_frame_at is None: self.next_frame_at=loop.time()
+        self.next_frame_at+=.02
+        await asyncio.sleep(max(0,self.next_frame_at-loop.time()))
         try:
             frame = self.frames.get_nowait()
             self.frames.task_done()
